@@ -9,6 +9,7 @@ SUPPORTED_LIGHT_TYPES = {"point", "sun", "area", "spot"}
 SUPPORTED_RENDER_ENGINES = {"BLENDER_EEVEE", "EEVEE", "CYCLES"}
 SUPPORTED_IMPORT_FORMATS = {"obj", "glb", "gltf"}
 SUPPORTED_EXPORT_FORMATS = {"obj", "glb", "gltf", "fbx"}
+SUPPORTED_COMPLEX_OUTPUT_FORMATS = {"obj", "glb", "gltf"}
 SUPPORTED_MODIFY_OPERATIONS = {
     "move",
     "rotate",
@@ -121,6 +122,64 @@ def _normalize_modify_spec(payload: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
+def _normalize_refinement_spec(payload: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = deepcopy(payload)
+    if "target_name" in normalized and normalized.get("target_name"):
+        normalized["target_name"] = _require_string(normalized, "target_name")
+    if "target_names" in normalized:
+        if not isinstance(normalized["target_names"], list) or not normalized["target_names"]:
+            raise SkillError("'target_names' must be a non-empty array of strings")
+        normalized["target_names"] = [_require_string({"value": item}, "value") for item in normalized["target_names"]]
+    if not normalized.get("target_name") and not normalized.get("target_names"):
+        raise SkillError("Either 'target_name' or 'target_names' is required for mesh refinement")
+    for field_name in ("subdivision_levels", "voxel_remesh_size"):
+        if field_name in normalized:
+            normalized[field_name] = coerce_number(normalized.get(field_name), field_name)
+    for field_name in ("decimate_ratio", "solidify_thickness"):
+        if field_name in normalized:
+            normalized[field_name] = coerce_number(normalized.get(field_name), field_name)
+    for field_name in ("shade_smooth", "recalculate_normals"):
+        if field_name in normalized:
+            normalized[field_name] = bool(normalized.get(field_name))
+    return normalized
+
+
+def _normalize_generator_spec(payload: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = deepcopy(payload)
+    normalized["prompt"] = _require_string(normalized, "prompt")
+    if normalized.get("negative_prompt") is not None and not isinstance(normalized["negative_prompt"], str):
+        raise SkillError("'negative_prompt' must be a string")
+    if normalized.get("style") is not None and not isinstance(normalized["style"], str):
+        raise SkillError("'style' must be a string")
+    if normalized.get("reference_image_path") is not None and not isinstance(normalized["reference_image_path"], str):
+        raise SkillError("'reference_image_path' must be a string")
+    if normalized.get("output_path") is not None and not isinstance(normalized["output_path"], str):
+        raise SkillError("'output_path' must be a string")
+    if normalized.get("realism") is not None:
+        normalized["realism"] = coerce_number(normalized.get("realism"), "realism")
+    if normalized.get("seed") is not None:
+        normalized["seed"] = int(coerce_number(normalized.get("seed"), "seed"))
+    output_format = str(normalized.get("output_format", "glb")).lower()
+    if output_format not in SUPPORTED_COMPLEX_OUTPUT_FORMATS:
+        raise SkillError(f"Unsupported complex mesh output format '{output_format}'")
+    normalized["output_format"] = output_format
+    if "backend_options" in normalized and not isinstance(normalized["backend_options"], dict):
+        raise SkillError("'backend_options' must be an object")
+    if "material" in normalized:
+        if not isinstance(normalized["material"], dict):
+            raise SkillError("'material' must be an object")
+        normalized["material"] = _normalize_material(normalized["material"])
+    if "refinement" in normalized:
+        if not isinstance(normalized["refinement"], dict):
+            raise SkillError("'refinement' must be an object")
+        normalized["refinement"] = _normalize_refinement_spec(normalized["refinement"])
+    if "render" in normalized:
+        if not isinstance(normalized["render"], dict):
+            raise SkillError("'render' must be an object")
+        normalized["render"] = _normalize_render_spec(normalized["render"])
+    return normalized
+
+
 def validate_action_payload(action: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(payload, dict):
         raise SkillError("Payload must be a JSON object")
@@ -134,6 +193,11 @@ def validate_action_payload(action: str, payload: Dict[str, Any]) -> Dict[str, A
         normalized["timeout_seconds"] = int(coerce_number(normalized.get("timeout_seconds"), "timeout_seconds", default=120))
 
     if action == "check_availability":
+        return normalized
+    if action == "generate_complex_mesh":
+        return _normalize_generator_spec(normalized)
+    if action == "generate_and_import_mesh":
+        normalized = _normalize_generator_spec(normalized)
         return normalized
     if action == "new_project":
         normalized["scene_name"] = str(normalized.get("scene_name", "Scene"))
@@ -152,6 +216,9 @@ def validate_action_payload(action: str, payload: Dict[str, Any]) -> Dict[str, A
         return normalized
     if action == "modify_object":
         normalized["operation_data"] = _normalize_modify_spec(normalized.get("operation_data", {}))
+        return normalized
+    if action == "refine_mesh":
+        normalized["refinement"] = _normalize_refinement_spec(normalized.get("refinement", {}))
         return normalized
     if action == "assign_material":
         normalized["object_name"] = _require_string(normalized, "object_name")

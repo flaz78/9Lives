@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import crypto from 'node:crypto';
 import cron from 'node-cron';
 import { logger } from '../util/logger.js';
+import { reasoningOptions, reasoningParams } from '../runtime/reasoning.js';
 import type { Frame, RequestFrame } from '@9lives/shared';
 import { query } from '../storage/pg/pool.js';
 import { encrypt, decrypt } from '../util/crypto.js';
@@ -120,6 +121,9 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
 
         // ── Lives ───────────────────────────────────────────────────
+        case 'live.reasoningOptions':
+            ok(ws, req.id, reasoningOptions);
+            break;
         case 'live.list': {
             const res = await query('SELECT * FROM lives ORDER BY created_at DESC');
             logger.info(`live.list returning ${res.rows.length} lives. Example llm_config_id: ${res.rows[0]?.llm_config_id}`);
@@ -128,6 +132,11 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
 
         case 'live.create': {
+            const effort = req.params.reasoning_effort ?? null;
+            if (effort !== null && !reasoningParams(req.params.model_name, effort).reasoning_effort) {
+                err(ws, req.id, 'INVALID_PARAMS', 'Unsupported reasoning level for this model.');
+                break;
+            }
             const { id, name, description = '', system_prompt = '', model_provider = 'openai', model_name = 'gpt-4o-mini', skills = [], channels = [], routing_default = false, webhook_ids = [], guardrail = null } = req.params;
             let { llm_config_id } = req.params;
             if (llm_config_id === '') llm_config_id = null;
@@ -140,13 +149,13 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const filePath = path.join(livesDir, `${id}.live.md`);
             const personality = system_prompt || description;
             const guardrailYaml = guardrailJson ? `\nguardrail: ${JSON.stringify(guardrailJson)}` : '';
-            const content = `---\nid: ${id}\nname: "${name}"\ndescription: "${description}"\nmodel:\n  provider: ${model_provider}\n  name: ${model_name}\n  config_id: ${llm_config_id}\nrouting:\n  default: ${routing_default}\nskills: ${JSON.stringify(skills)}\nwebhook_ids: ${JSON.stringify(webhook_ids)}\npolicy:\n  tool_allow: []\n  tool_deny: []\nmemory:\n  mode: workspace_md\n  files: []${guardrailYaml}\n---\n\n# Personality / SOUL\n${personality}\n`;
+            const content = `---\nid: ${id}\nname: "${name}"\ndescription: "${description}"\nmodel:\n  provider: ${model_provider}\n  name: ${model_name}${effort ? `\n  reasoning_effort: ${effort}` : ''}\n  config_id: ${llm_config_id}\nrouting:\n  default: ${routing_default}\nskills: ${JSON.stringify(skills)}\nwebhook_ids: ${JSON.stringify(webhook_ids)}\npolicy:\n  tool_allow: []\n  tool_deny: []\nmemory:\n  mode: workspace_md\n  files: []${guardrailYaml}\n---\n\n# Personality / SOUL\n${personality}\n`;
             await writeFile(filePath, content, 'utf8');
             await query(
-                `INSERT INTO lives (id, name, description, file_path, system_prompt, model_provider, model_name, channels, skills, webhook_ids, routing_default, llm_config_id, guardrail)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11, $12, $13::jsonb)
-                 ON CONFLICT (id) DO UPDATE SET name=$2, description=$3, system_prompt=$5, model_provider=$6, model_name=$7, channels=$8::jsonb, skills=$9::jsonb, webhook_ids=$10::jsonb, routing_default=$11, llm_config_id=$12, guardrail=$13::jsonb, updated_at=now()`,
-                [id, name, description, filePath, personality, model_provider, model_name, JSON.stringify(channels), JSON.stringify(skills), JSON.stringify(webhook_ids || []), routing_default, llm_config_id, guardrailJson ? JSON.stringify(guardrailJson) : null]
+                `INSERT INTO lives (id, name, description, file_path, system_prompt, model_provider, model_name, channels, skills, webhook_ids, routing_default, llm_config_id, guardrail, reasoning_effort)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11, $12, $13::jsonb, $14)
+                 ON CONFLICT (id) DO UPDATE SET name=$2, description=$3, system_prompt=$5, model_provider=$6, model_name=$7, channels=$8::jsonb, skills=$9::jsonb, webhook_ids=$10::jsonb, routing_default=$11, llm_config_id=$12, guardrail=$13::jsonb, reasoning_effort=$14, updated_at=now()`,
+                [id, name, description, filePath, personality, model_provider, model_name, JSON.stringify(channels), JSON.stringify(skills), JSON.stringify(webhook_ids || []), routing_default, llm_config_id, guardrailJson ? JSON.stringify(guardrailJson) : null, effort]
             );
             ok(ws, req.id, { id, name, file_path: filePath, skills });
             break;
@@ -200,6 +209,11 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             if (!key || value === undefined) {
                 err(ws, req.id, 'INVALID_PARAMS', 'key and value required');
                 break;
+            }
+            if (key === 'searxng.base_url') {
+                const { searchEndpoint } = await import('../runtime/searxng.js');
+                try { searchEndpoint(value); }
+                catch { err(ws, req.id, 'INVALID_PARAMS', 'Enter a valid HTTP(S) base URL without credentials, query or fragment.'); break; }
             }
             const cipher = encrypt(JSON.stringify(value));
             await query(
@@ -407,6 +421,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     ok(ws, req.id, { ok: false, configuredPrinter: configuredPrinter || null, message: code });
                 }
 
+            } else if (connector === 'searxng') {
+                const { configuredSearch } = await import('../runtime/searxngTools.js');
+                const test = await configuredSearch({ query: 'SearXNG', max_results: 1 });
+                ok(ws, req.id, { ok: true, message: test.results.length ? 'SearXNG returned results.' : 'Valid JSON, no results.' });
             } else if (connector === 'tavily') {
                 const credsRes = await query("SELECT ciphertext FROM secrets WHERE key='tavily.api_key'");
                 if (!credsRes.rows.length) {
@@ -501,6 +519,14 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
 
         case 'live.update': {
+            const effort = req.params.reasoning_effort;
+            if (effort != null) {
+                const model = req.params.model_name ?? (await query('SELECT model_name FROM lives WHERE id=$1', [req.params.id])).rows[0]?.model_name;
+                if (!reasoningParams(model, effort).reasoning_effort) {
+                    err(ws, req.id, 'INVALID_PARAMS', 'Unsupported reasoning level for this model.');
+                    break;
+                }
+            }
             const { id, name, description, system_prompt, model_provider, model_name, channels, routing_default, skills, webhook_ids } = req.params;
             let { llm_config_id } = req.params;
             const guardrail = req.params.guardrail !== undefined ? req.params.guardrail : undefined;
@@ -525,6 +551,8 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                   skills = COALESCE($9::jsonb, skills),
                   webhook_ids = COALESCE($10::jsonb, webhook_ids),
                   llm_config_id = CASE WHEN $11::text IS NOT NULL THEN $11 ELSE (CASE WHEN $12 = true THEN NULL ELSE llm_config_id END) END,
+                  reasoning_effort = CASE WHEN $14::boolean THEN $15::text
+                    WHEN $6 IS NOT NULL AND $6 <> model_name THEN NULL ELSE reasoning_effort END,
                   guardrail = CASE WHEN $13::text IS NOT NULL THEN $13::jsonb ELSE guardrail END,
                   updated_at = now()
                 WHERE id=$1`,
@@ -535,7 +563,8 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     webhook_ids ? JSON.stringify(webhook_ids) : null,
                     llm_config_id ?? null,
                     llm_config_id === null,
-                    guardrail !== undefined ? JSON.stringify(guardrailJson) : null]
+                    guardrail !== undefined ? JSON.stringify(guardrailJson) : null,
+                    effort !== undefined, effort ?? null]
             );
 
             // 2. Fetch full current state to sync to file
@@ -545,7 +574,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 try {
                     const { writeFile } = await import('fs/promises');
                     const guardrailYaml = live.guardrail ? `\nguardrail: ${JSON.stringify(live.guardrail)}` : '';
-                    const content = `---\nid: ${live.id}\nname: "${live.name}"\ndescription: "${live.description || ''}"\nmodel:\n  provider: ${live.model_provider}\n  name: ${live.model_name}\n  config_id: ${live.llm_config_id || null}\nrouting:\n  default: ${live.routing_default}\nskills: ${JSON.stringify(live.skills)}\nwebhook_ids: ${JSON.stringify(live.webhook_ids || [])}\npolicy:\n  tool_allow: []\n  tool_deny: []\nmemory:\n  mode: workspace_md\n  files: []${guardrailYaml}\n---\n\n# Personality / SOUL\n${live.system_prompt}\n`;
+                    const content = `---\nid: ${live.id}\nname: "${live.name}"\ndescription: "${live.description || ''}"\nmodel:\n  provider: ${live.model_provider}\n  name: ${live.model_name}${live.reasoning_effort ? `\n  reasoning_effort: ${live.reasoning_effort}` : ''}\n  config_id: ${live.llm_config_id || null}\nrouting:\n  default: ${live.routing_default}\nskills: ${JSON.stringify(live.skills)}\nwebhook_ids: ${JSON.stringify(live.webhook_ids || [])}\npolicy:\n  tool_allow: []\n  tool_deny: []\nmemory:\n  mode: workspace_md\n  files: []${guardrailYaml}\n---\n\n# Personality / SOUL\n${live.system_prompt}\n`;
                     if (live.file_path) {
                         logger.info(`Syncing live to file: ${live.file_path}`);
                         await writeFile(live.file_path, content, 'utf8');

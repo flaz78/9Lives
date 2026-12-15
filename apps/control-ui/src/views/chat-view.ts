@@ -1,3 +1,4 @@
+import { newUuid } from '../newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -246,7 +247,7 @@ export class ChatView extends LitElement {
     let sessionKey = this.sessionKeys.get(liveId);
     if (!sessionKey) {
       const storageKey = `9lives:chat-session:${liveId}`;
-      sessionKey = localStorage.getItem(storageKey) || `ui:${liveId}:${crypto.randomUUID()}`;
+      sessionKey = localStorage.getItem(storageKey) || `ui:${liveId}:${newUuid()}`;
       localStorage.setItem(storageKey, sessionKey);
       this.sessionKeys.set(liveId, sessionKey);
     }

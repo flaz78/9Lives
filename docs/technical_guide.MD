@@ -259,6 +259,9 @@ Common variables:
 | `BLENDER_LIVE_BASE_URL` | base URL for the Blender live bridge addon, typically `http://host.docker.internal:8765` in Docker |
 | `BLENDER_LIVE_TOKEN` | bearer token shared with the Blender live bridge addon |
 | `BLENDER_LIVE_TIMEOUT_MS` | timeout for Blender live bridge HTTP calls |
+| `MESH_GENERATOR_BASE_URL` | optional URL for the complex mesh backend used by `blender.generateComplexMesh` and `blender.generateAndImportMesh` |
+| `MESH_GENERATOR_TOKEN` | optional bearer token for the complex mesh backend |
+| `MESH_ASSET_LIBRARY_DIRS` | optional semicolon/comma-separated directories used by the bundled asset-library mesh backend |
 | `BOOTSTRAP_DIR` | optional bootstrap override |
 | `SKILLS_DIR` | optional skills directory override |
 
@@ -507,6 +510,8 @@ The gateway runtime for this skill lives in `apps/gateway/src/runtime/remotionTo
    A Blender addon (`9Lives Live Bridge`) runs on the host machine and exposes a local authenticated bridge that 9Lives can reach from Docker via `host.docker.internal`. This mode is intended for realtime scene editing in an already open Blender session.
 
 The skill now exposes explicit modeling-oriented tools such as `blender.liveCreateObject`, `blender.liveModifyObject`, `blender.liveAssignMaterial`, `blender.liveCreateLight`, `blender.liveCreateCamera`, `blender.liveRenderStill`, and `blender.liveBuildScene`, so Lives can compose complex assets from supported primitives instead of relying on a single generic bridge command.
+
+For complex realistic meshes, `blender_skill` now also supports an optional backend behind `blender.generateComplexMesh` and `blender.generateAndImportMesh`. The repository includes a bundled backend server (`workspace/skills/blender_skill/mesh_backend_server.py`) with an `asset_library` provider that resolves prompts against curated local OBJ/GLB/GLTF/FBX assets. This backend is optional: if it is not configured, the rest of the skill still works for primitive modeling, live editing, imports/exports, mesh refinement, materials, and renders.
 
 ---
 

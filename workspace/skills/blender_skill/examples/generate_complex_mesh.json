@@ -1,0 +1,17 @@
+{
+  "prompt": "realistic marble human statue",
+  "output_format": "glb",
+  "project_path": "workspace/storage/blender/projects/statue_scene.blend",
+  "save_path": "workspace/storage/blender/projects/statue_scene.blend",
+  "refinement": {
+    "subdivision_levels": 2,
+    "shade_smooth": true,
+    "recalculate_normals": true
+  },
+  "render": {
+    "engine": "CYCLES",
+    "resolution_x": 1280,
+    "resolution_y": 720,
+    "output_path": "workspace/storage/blender/renders/statue_preview.png"
+  }
+}

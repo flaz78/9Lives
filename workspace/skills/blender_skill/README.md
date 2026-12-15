@@ -15,6 +15,8 @@
 - Python orchestration: `skill.py`, `schema.py`, `blender_runner.py`, `blender_commands.py`, `utils.py`
 - Blender executor: `blender_executor.py`
 - Shared Blender runtime: `scene_runtime.py`
+- Optional complex-mesh client: `mesh_backend.py`
+- Optional mesh backend service: `mesh_backend_server.py`, `mesh_backend_providers.py`
 
 ### Live path
 
@@ -42,6 +44,9 @@ Core skill files:
 - `blender_executor.py`
 - `scene_runtime.py`
 - `live_protocol.py`
+- `mesh_backend.py`
+- `mesh_backend_server.py`
+- `mesh_backend_providers.py`
 - `SKILL.md`
 - `README.md`
 - `package_addon.py`
@@ -92,6 +97,19 @@ Gateway integration:
 - `BLENDER_LIVE_BASE_URL`
 - `BLENDER_LIVE_TOKEN`
 - `BLENDER_LIVE_TIMEOUT_MS`
+
+### Optional complex mesh backend env
+
+- `MESH_GENERATOR_BASE_URL`
+- `MESH_GENERATOR_TOKEN`
+- `MESH_GENERATOR_GENERATE_PATH`
+- `MESH_GENERATOR_JOB_PATH_TEMPLATE`
+- `MESH_GENERATOR_OUTPUT_DIR`
+- `MESH_BACKEND_PROVIDER`
+- `MESH_BACKEND_HOST`
+- `MESH_BACKEND_PORT`
+- `MESH_BACKEND_TOKEN`
+- `MESH_ASSET_LIBRARY_DIRS`
 
 Example:
 
@@ -177,3 +195,68 @@ Supported live actions include:
 - Geometry nodes and modifier stacks
 - Animation timelines and camera rigs
 - MCP server wrapper above the live bridge for standardized remote tool discovery
+
+## Optional complex mesh backend
+
+The skill works without any mesh backend for:
+
+- primitive modeling
+- live scene editing
+- imports/exports
+- materials, cameras, lights, renders
+- refinement of already imported meshes
+
+If you want realistic humans, statues, creatures, furniture scans, or other complex meshes, run the bundled optional backend service and point `MESH_GENERATOR_BASE_URL` to it.
+
+### Bundled provider
+
+The repository includes a real optional backend server based on a local asset library:
+
+- server: `workspace/skills/blender_skill/mesh_backend_server.py`
+- provider: `workspace/skills/blender_skill/mesh_backend_providers.py`
+- default endpoint: `POST /generate`
+- health endpoint: `GET /health`
+
+This provider does not synthesize geometry from ML weights. Instead, it resolves the prompt against a curated local library of complex assets and returns the best-matching mesh. That makes it immediately useful for realistic meshes as long as you maintain a high-quality asset library.
+
+### Run the optional backend
+
+```bash
+export MESH_ASSET_LIBRARY_DIRS=/absolute/path/to/asset-library
+export MESH_BACKEND_TOKEN=replace-me
+python workspace/skills/blender_skill/mesh_backend_server.py --host 127.0.0.1 --port 8787
+```
+
+Then point the skill to it:
+
+```bash
+export MESH_GENERATOR_BASE_URL=http://127.0.0.1:8787
+export MESH_GENERATOR_TOKEN=replace-me
+```
+
+### Asset metadata
+
+For better prompt matching you can place a sidecar JSON next to an asset, for example `marble_statue.glb.json`:
+
+```json
+{
+  "title": "Marble Human Statue",
+  "description": "Realistic full body marble statue",
+  "tags": ["statue", "marble", "human", "realistic"],
+  "realistic": true,
+  "complexity": 9
+}
+```
+
+### Example workflow
+
+1. Start the optional backend server with one or more asset-library directories.
+2. Set `MESH_GENERATOR_BASE_URL` for the gateway/container.
+3. Call `blender.generateComplexMesh` or `blender.generateAndImportMesh`.
+4. Optionally call `blender.refineMesh` after import for smoothing, remesh, or cleanup.
+
+### Current limits
+
+- Without an external generative provider, the bundled backend is asset retrieval, not true text-to-3D synthesis.
+- Format conversion is not performed by the backend; it returns the chosen source format.
+- Best results depend on asset naming and sidecar metadata quality.

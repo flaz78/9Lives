@@ -27,6 +27,7 @@ import './runtime/spotifyTools.js';
 import './runtime/imageBase64Tools.js';
 import './runtime/webhookTools.js';
 import './runtime/tavilyTools.js';
+import './runtime/searxngTools.js';
 import './runtime/printTools.js';
 import './runtime/remotionTools.js';
 import './runtime/blenderTools.js';

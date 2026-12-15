@@ -37,6 +37,8 @@ class BlenderRunner:
         return None
 
     def check_availability(self) -> Dict[str, Any]:
+        mesh_backend_base_url = os.environ.get("MESH_GENERATOR_BASE_URL", "").strip()
+        mesh_backend_configured = bool(mesh_backend_base_url)
         if self.blender_executable is None:
             return make_error(
                 "Blender executable not found. Set BLENDER_EXECUTABLE or install Blender in PATH.",
@@ -44,6 +46,9 @@ class BlenderRunner:
                 details={
                     "checked_env": "BLENDER_EXECUTABLE",
                     "workspace_root": str(self.workspace_root),
+                    "mesh_backend_optional": True,
+                    "mesh_backend_configured": mesh_backend_configured,
+                    "mesh_backend_base_url": mesh_backend_base_url or None,
                 },
             )
 
@@ -79,6 +84,9 @@ class BlenderRunner:
             data={
                 "blender_executable": str(self.blender_executable),
                 "version": first_line,
+                "mesh_backend_optional": True,
+                "mesh_backend_configured": mesh_backend_configured,
+                "mesh_backend_base_url": mesh_backend_base_url or None,
             },
         )
 

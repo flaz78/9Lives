@@ -89,6 +89,15 @@ const CONNECTORS: Connector[] = [
     hint: 'Configure one or more webhooks with URL, HTTP method, and API key.',
   },
   {
+    id: 'searxng',
+    name: 'SearXNG',
+    icon: ICONS.search,
+    type: 'token',
+    credKey: 'searxng.base_url',
+    placeholder: 'http://searxng:8080',
+    hint: 'Save the instance URL reachable from the gateway. Enable JSON in search.formats.',
+  },
+  {
     id: 'tavily',
     name: 'Tavily',
     icon: ICONS.search,
@@ -446,7 +455,7 @@ export class ConnectorsView extends LitElement {
     return html`
       <div class="row">
         <input
-          type="password"
+          type=${c.id === 'searxng' ? 'url' : 'password'}
           placeholder="${c.placeholder}"
           .value=${this.tokens[c.id] ?? ''}
           @input=${(e: any) => { this.tokens = { ...this.tokens, [c.id]: e.target.value }; }}
@@ -456,6 +465,12 @@ export class ConnectorsView extends LitElement {
           ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : 'Save'}
         </button>
       </div>
+      ${c.id === 'searxng' ? html`
+        <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id] || this.saving[c.id]}>
+          ${this.testing[c.id] ? 'Testing...' : 'Test saved URL'}
+        </button>
+        ${this.testResult[c.id]?.message ? html`<div class="test-result ${this.testResult[c.id].ok ? 'test-ok' : 'test-fail'}">${this.testResult[c.id].message}</div>` : ''}
+      ` : ''}
     `;
   }
 

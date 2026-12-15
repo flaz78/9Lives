@@ -153,6 +153,98 @@ const materialSchema = {
     },
 };
 
+
+registerBlenderTool({
+    name: 'blender.generateComplexMesh',
+    description: 'Generates a complex or realistic mesh through a configured 3D generation backend and returns the generated asset path.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            prompt: { type: 'string' },
+            negative_prompt: { type: 'string' },
+            style: { type: 'string' },
+            realism: { type: 'number' },
+            seed: { type: 'number' },
+            output_format: { type: 'string', enum: ['obj', 'glb', 'gltf'] },
+            output_path: pathField,
+            reference_image_path: pathField,
+            backend_options: { type: 'object', additionalProperties: true },
+            timeout_seconds: { type: 'number' },
+        },
+        required: ['prompt'],
+    },
+    sideEffecting: true,
+    handler: async (_ctx, input) => runBlenderAction('generate_complex_mesh', input),
+});
+
+registerBlenderTool({
+    name: 'blender.generateAndImportMesh',
+    description: 'Generates a complex mesh through a configured 3D backend, imports it into Blender, optionally refines it, assigns materials, and renders.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            prompt: { type: 'string' },
+            negative_prompt: { type: 'string' },
+            style: { type: 'string' },
+            realism: { type: 'number' },
+            seed: { type: 'number' },
+            output_format: { type: 'string', enum: ['obj', 'glb', 'gltf'] },
+            output_path: pathField,
+            reference_image_path: pathField,
+            backend_options: { type: 'object', additionalProperties: true },
+            project_path: pathField,
+            save_path: pathField,
+            material: materialSchema,
+            refinement: {
+                type: 'object',
+                properties: {
+                    target_name: { type: 'string' },
+                    target_names: { type: 'array', items: { type: 'string' } },
+                    subdivision_levels: { type: 'number' },
+                    voxel_remesh_size: { type: 'number' },
+                    decimate_ratio: { type: 'number' },
+                    solidify_thickness: { type: 'number' },
+                    shade_smooth: { type: 'boolean' },
+                    recalculate_normals: { type: 'boolean' },
+                },
+            },
+            render: { type: 'object', additionalProperties: true },
+            timeout_seconds: { type: 'number' },
+        },
+        required: ['prompt'],
+    },
+    sideEffecting: true,
+    handler: async (_ctx, input) => runBlenderAction('generate_and_import_mesh', input),
+});
+
+registerBlenderTool({
+    name: 'blender.refineMesh',
+    description: 'Applies Blender refinement modifiers such as subdivision, voxel remesh, decimate, solidify, and smooth shading to one or more mesh objects.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            project_path: pathField,
+            save_path: pathField,
+            refinement: {
+                type: 'object',
+                properties: {
+                    target_name: { type: 'string' },
+                    target_names: { type: 'array', items: { type: 'string' } },
+                    subdivision_levels: { type: 'number' },
+                    voxel_remesh_size: { type: 'number' },
+                    decimate_ratio: { type: 'number' },
+                    solidify_thickness: { type: 'number' },
+                    shade_smooth: { type: 'boolean' },
+                    recalculate_normals: { type: 'boolean' },
+                },
+            },
+        },
+        required: ['refinement'],
+    },
+    sideEffecting: true,
+    handler: async (_ctx, input) => runBlenderAction('refine_mesh', input),
+});
+
 registerBlenderTool({
     name: 'blender.checkAvailability',
     description: 'Checks whether Blender is installed and the 9Lives Blender skill can invoke it.',

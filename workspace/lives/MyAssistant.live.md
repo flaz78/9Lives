@@ -8,7 +8,7 @@ model:
   config_id: 6bd6a9cc-6d18-4098-8452-391fd818c5eb
 routing:
   default: false
-skills: ["browser_automation","tavily","chat_memory","gmail"]
+skills: ["browser_automation","tavily","searxng","chat_memory","gmail"]
 webhook_ids: []
 policy:
   tool_allow: []

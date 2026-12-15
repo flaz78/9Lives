@@ -7,21 +7,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
 # Copy workspace manifests
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.base.json ./
 
-# Copy all workspace packages and apps
-COPY packages/ packages/
-COPY apps/gateway/ apps/gateway/
-COPY apps/control-ui/ apps/control-ui/
+# Source changes must not invalidate dependency installation.
+COPY packages/shared/package.json packages/shared/
+COPY apps/gateway/package.json apps/gateway/
+COPY apps/control-ui/package.json apps/control-ui/
+RUN --mount=type=cache,id=9lives-pnpm-v9,target=/pnpm/store,sharing=locked \
+    pnpm install --store-dir=/pnpm/store --prefer-offline --no-frozen-lockfile --ignore-scripts
 
-# Install all dependencies
-RUN pnpm install --no-frozen-lockfile --ignore-scripts
-
-# 1) Build shared package
+COPY packages/shared/ packages/shared/
 RUN pnpm --filter @9lives/shared build
 
-# 2) Build gateway
+FROM builder AS gateway-build
+COPY apps/gateway/ apps/gateway/
 RUN pnpm --filter @9lives/gateway build
 
-# 3) Build control-ui (Vite)
+FROM builder AS control-ui-build
+COPY apps/control-ui/ apps/control-ui/
 RUN pnpm --filter @9lives/control-ui build
 
 # ---- Production image ----
@@ -52,10 +53,10 @@ RUN pnpm install --prod --no-frozen-lockfile --ignore-scripts
 
 # Copy built artifacts
 COPY --from=builder /app/packages/shared/dist packages/shared/dist
-COPY --from=builder /app/apps/gateway/dist apps/gateway/dist
+COPY --from=gateway-build /app/apps/gateway/dist apps/gateway/dist
 
 # Copy UI dist to a fixed location inside the container
-COPY --from=builder /app/apps/control-ui/dist /app/ui-dist
+COPY --from=control-ui-build /app/apps/control-ui/dist /app/ui-dist
 
 # Copy migration SQL and bootstrap
 COPY apps/gateway/src/storage/pg/migrations/ apps/gateway/dist/storage/pg/migrations/

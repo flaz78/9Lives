@@ -1,3 +1,4 @@
+import { newUuid } from './newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
 import type { Frame } from '@9lives/shared';
 
@@ -23,7 +24,7 @@ export class WsClient {
                     type: 'connect',
                     params: {
                         auth: { token },
-                        device: { id: crypto.randomUUID(), name: deviceName },
+                        device: { id: newUuid(), name: deviceName },
                     },
                 }));
             };
@@ -88,7 +89,7 @@ export class WsClient {
                 reject('WebSocket not connected');
                 return;
             }
-            const id = crypto.randomUUID();
+            const id = newUuid();
             this.pendingRequests.set(id, { resolve, reject });
             this.ws.send(JSON.stringify({ type: 'req', id, method, params }));
         });

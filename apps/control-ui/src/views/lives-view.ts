@@ -16,6 +16,7 @@ interface Live {
   system_prompt: string;
   model_provider: string;
   model_name: string;
+  reasoning_effort?: string | null;
   routing_default: boolean;
   channels: string[];
   skills: string[];
@@ -48,6 +49,10 @@ export class LivesView extends LitElement {
   @state() private llmConfigs: LLMConfig[] = [];
   @state() private modelOptions: ModelOption[] = [];
   @state() private modelOptionsLoading = false;
+  @state() private customModel = false;
+  @state() private reasoningOptions: Record<string, string[]> = {};
+  @state() private effortError = false;
+  private modelRequest = 0;
   @state() private showCreateModal = false;
   @state() private runningLive: string | null = null;
   @state() private runPrompt = 'Hello! Who are you?';
@@ -102,6 +107,11 @@ export class LivesView extends LitElement {
 
   async firstUpdated() {
     await this.loadLives();
+    try {
+      this.reasoningOptions = await this.ws.request('live.reasoningOptions');
+    } catch {
+      this.effortError = true;
+    }
     await this.loadSkills();
     await this.loadTelegramBots();
     await this.loadWebhookConfigs();
@@ -151,26 +161,43 @@ export class LivesView extends LitElement {
   }
 
   async loadModelOptions(llmConfigId?: string, keepSelection = true) {
+    const request = ++this.modelRequest;
     this.modelOptionsLoading = true;
+    this.customModel = false;
+    if (!keepSelection && this.editingLive) {
+      this.editingLive.reasoning_effort = null;
+      this.editingLive.model_name = '';
+      this.editingLive.model_provider = this.llmConfigs.find(c => c.id === llmConfigId)?.provider ?? 'openai';
+      this.modelOptions = [];
+    }
     try {
       const response = await this.ws.request('llm_model.list', { llm_config_id: llmConfigId || '' }) as ModelListResponse;
       const live = this.editingLive;
+      if (request !== this.modelRequest) return;
       const selectedModel = keepSelection ? live?.model_name : undefined;
-      const ensuredModel = selectedModel || response.defaultModel;
+      const available = response.models || [];
+      const preferred = available.some(m => m.id === response.defaultModel)
+        ? response.defaultModel : available[0]?.id || response.defaultModel;
+      const ensuredModel = selectedModel || preferred;
+      this.customModel = !!selectedModel && !available.some(m => m.id === selectedModel);
       this.modelOptions = withSelectedModel(response.models || [], ensuredModel);
 
       if (live) {
         live.model_provider = response.provider || 'openai';
         if (!selectedModel || !this.modelOptions.some((option) => option.id === selectedModel)) {
-          live.model_name = response.defaultModel;
+          live.model_name = ensuredModel;
         }
       }
     } catch (e) {
+      if (request !== this.modelRequest) return;
+      this.customModel = true;
       console.error('Failed to load model options', e);
       this.modelOptions = withSelectedModel([], this.editingLive?.model_name);
     } finally {
-      this.modelOptionsLoading = false;
-      this.requestUpdate();
+      if (request === this.modelRequest) {
+        this.modelOptionsLoading = false;
+        this.requestUpdate();
+      }
     }
   }
 
@@ -276,6 +303,9 @@ export class LivesView extends LitElement {
     const live = this.editingLive;
     if (!live || !live.id || !live.name) return;
 
+    if (this.modelOptionsLoading) return;
+    if (!live.model_name?.trim()) return alert('Enter a model ID.');
+    live.model_name = live.model_name.trim();
     // Build guardrail object from form fields (if enabled)
     if (this.showGuardrail) {
       const guardrail: LiveGuardrail = {};
@@ -403,6 +433,7 @@ export class LivesView extends LitElement {
 
   closeModal() {
     this.showCreateModal = false;
+    ++this.modelRequest;
     this.editingLive = null;
     this.runningLive = null;
     this.jobs = [];
@@ -441,6 +472,11 @@ export class LivesView extends LitElement {
 
   private renderModal() {
     const live = this.editingLive!;
+    const key = (live.model_name ?? '').trim().replace(/^models\//, '').replace(/^openai\/(?=gpt-5)/, '').replace(/-\d{4}-\d{2}-\d{2}$/, '');
+    const levels = Object.hasOwn(this.reasoningOptions, key) ? this.reasoningOptions[key] : [];
+    const labels: Record<string, string> = {
+      none: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high'
+    };
     const selectedSkills = live.skills || [];
     const selectedChannels = live.channels || [];
 
@@ -534,12 +570,40 @@ export class LivesView extends LitElement {
 
           <div class="form-group">
             <label>LLM Model (Model ID)</label>
-            <select ?disabled=${this.modelOptionsLoading} @change=${(e: any) => { live.model_name = e.target.value; this.requestUpdate(); }}>
-                ${this.modelOptions.map(option => html`<option value=${option.id} ?selected=${live.model_name === option.id}>${option.label}</option>`)}
+            <select ?disabled=${this.modelOptionsLoading} @change=${(e: Event) => {
+              live.model_name = (e.target as HTMLSelectElement).value;
+              this.customModel = !live.model_name;
+              live.reasoning_effort = null;
+              this.requestUpdate();
+            }}>
+              ${this.modelOptions.map(option => html`<option value=${option.id} .selected=${!this.customModel && live.model_name === option.id}>${option.label}</option>`)}
+              <option value="" .selected=${this.customModel}>Custom model ID</option>
             </select>
+            ${this.customModel ? html`<input aria-label="Custom model ID" placeholder="Model ID"
+              .value=${live.model_name ?? ''} @input=${(e: Event) => {
+                live.model_name = (e.target as HTMLInputElement).value;
+                live.reasoning_effort = null;
+                this.requestUpdate();
+              }} />` : ''}
             <div style="font-size: 0.75rem; color: #8b9bb5;">
               ${this.modelOptionsLoading ? 'Loading models...' : `Provider: ${live.model_provider || 'openai'}`}
             </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reasoning-effort">Reasoning effort</label>
+            <select id="reasoning-effort" ?disabled=${this.modelOptionsLoading || !levels.length}
+              @change=${(e: Event) => {
+                live.reasoning_effort = (e.target as HTMLSelectElement).value || null;
+                this.requestUpdate();
+              }}>
+              <option value="" .selected=${!live.reasoning_effort}>
+                ${levels.length ? 'Model default' : this.effortError ? 'Gateway options unavailable' : 'No reasoning settings for this model'}
+              </option>
+              ${levels.map(level => html`
+                <option value=${level} .selected=${live.reasoning_effort === level}>${labels[level]}</option>
+              `)}
+            </select>
           </div>
 
           <div class="form-group">
@@ -687,7 +751,7 @@ export class LivesView extends LitElement {
 
           <div class="modal-actions">
             <button class="btn-secondary" @click=${this.closeModal}>Cancel</button>
-            <button class="btn-primary" @click=${this.saveLive}>${this.showCreateModal ? 'Create Live' : 'Save Changes'}</button>
+            <button class="btn-primary" ?disabled=${this.modelOptionsLoading} @click=${this.saveLive}>${this.showCreateModal ? 'Create Live' : 'Save Changes'}</button>
           </div>
         </div>
       </div>

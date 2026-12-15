@@ -141,6 +141,51 @@ def assign_material(obj, material):
         obj.data.materials.append(material)
 
 
+def _target_objects_from_refinement(refinement):
+    names = []
+    if refinement.get("target_name"):
+        names.append(refinement["target_name"])
+    names.extend(refinement.get("target_names", []))
+    unique_names = []
+    for name in names:
+        if name not in unique_names:
+            unique_names.append(name)
+    return [find_object(name) for name in unique_names]
+
+
+def refine_mesh(refinement):
+    objects = _target_objects_from_refinement(refinement)
+    refined = []
+    for obj in objects:
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        if refinement.get("shade_smooth", True) and hasattr(obj.data, "polygons"):
+            for polygon in obj.data.polygons:
+                polygon.use_smooth = True
+        if refinement.get("subdivision_levels"):
+            modifier = obj.modifiers.new(name="Subdivision", type="SUBSURF")
+            modifier.levels = int(refinement["subdivision_levels"])
+            modifier.render_levels = int(refinement["subdivision_levels"])
+        if refinement.get("voxel_remesh_size"):
+            modifier = obj.modifiers.new(name="VoxelRemesh", type="REMESH")
+            modifier.mode = "VOXEL"
+            modifier.voxel_size = float(refinement["voxel_remesh_size"])
+        if refinement.get("decimate_ratio") is not None:
+            modifier = obj.modifiers.new(name="Decimate", type="DECIMATE")
+            modifier.ratio = float(refinement["decimate_ratio"])
+        if refinement.get("solidify_thickness") is not None:
+            modifier = obj.modifiers.new(name="Solidify", type="SOLIDIFY")
+            modifier.thickness = float(refinement["solidify_thickness"])
+        if refinement.get("recalculate_normals", False) and obj.type == "MESH":
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.mesh.normals_make_consistent(inside=False)
+            bpy.ops.object.mode_set(mode="OBJECT")
+        refined.append(obj.name)
+    return {"refined_objects": refined}
+
+
 def modify_object(spec):
     obj = find_object(spec["target_name"])
     operation = spec["operation"]
@@ -393,6 +438,12 @@ def execute_action(action, payload, workspace_root):
         result["save_path"] = saved_path
         result.update(scene_summary())
         return success("Object modification completed", result)
+    if action == "refine_mesh":
+        result = refine_mesh(payload["refinement"])
+        saved_path = save_project_if_requested(payload, workspace_root)
+        result["save_path"] = saved_path
+        result.update(scene_summary())
+        return success("Mesh refinement completed", result)
     if action == "assign_material":
         obj = find_object(payload["object_name"])
         material = ensure_material(payload["material"], f"{payload['object_name']}_material")

@@ -1,4 +1,4 @@
-git # Node
+# Node
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -49,6 +49,11 @@ config/local.json
 #data/
 #runtime/
 workspace/remotion/
-workspace/storage/chat_uploads/
-workspace/storage/out/
 workspace/lives/
+
+# Local runtime data, uploads and generated meshes (including nested skill workspaces)
+**/workspace/storage/
+/data/
+/searxng/settings.yml
+__pycache__/
+*.py[cod]

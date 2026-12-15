@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Flavio Cerato
 import OpenAI from 'openai';
+import { reasoningParams } from './reasoning.js';
 import fsSync from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
@@ -58,7 +59,7 @@ async function getOpenAIClient(config?: { apiKey?: string; baseURL?: string }) {
 
 async function getLive(liveId: string) {
     const res = await query(
-        'SELECT id, name, system_prompt, model_provider, model_name, skills, llm_config_id, guardrail FROM lives WHERE id=$1',
+        'SELECT id, name, system_prompt, model_provider, model_name, reasoning_effort, skills, llm_config_id, guardrail FROM lives WHERE id=$1',
         [liveId]
     );
     if (!res.rows.length) throw new Error(`Live not found: ${liveId}`);
@@ -261,6 +262,7 @@ export async function runLive(opts: RunOptions): Promise<string> {
             logger.info(`Requesting completion for ${liveId} (Model: ${modelName}, Iteration: ${iteration}, BaseURL: ${client.baseURL})`);
             const completion = await client.chat.completions.create({
                 model: modelName,
+                ...reasoningParams(modelName, live.reasoning_effort),
                 messages: messages,
                 tools: filteredTools.length > 0 ? filteredTools : undefined,
                 tool_choice: filteredTools.length > 0 ? 'auto' : undefined,

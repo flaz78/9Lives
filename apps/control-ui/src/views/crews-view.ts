@@ -1,3 +1,4 @@
+import { newUuid } from '../newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
 ﻿import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -380,7 +381,7 @@ export class CrewsView extends LitElement {
     const key = `crew-session:${crewId}`;
     let value = localStorage.getItem(key);
     if (!value) {
-      value = `ws:crew:${crewId}:${crypto.randomUUID()}`;
+      value = `ws:crew:${crewId}:${newUuid()}`;
       localStorage.setItem(key, value);
     }
     return value;

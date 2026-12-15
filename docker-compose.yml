@@ -39,6 +39,9 @@ services:
       OUTLOOK_BRIDGE_TOKEN: "${OUTLOOK_BRIDGE_TOKEN}"
       BLENDER_LIVE_BASE_URL: "http://host.docker.internal:8765"
       BLENDER_LIVE_TOKEN: "U_CWtiP7SV4SF7xoVBmbdXXoeaWfVkN0"
+      MESH_BACKEND_TOKEN: "${MESH_BACKEND_TOKEN:-}"
+      MESH_GENERATOR_TOKEN: "${MESH_GENERATOR_TOKEN:-}"
+      MESH_GENERATOR_BASE_URL: "http://host.docker.internal:8787"
     depends_on:
       - db
     ports:

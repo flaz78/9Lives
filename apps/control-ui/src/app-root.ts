@@ -104,7 +104,7 @@ export class AppRoot extends LitElement {
     this.connecting = true;
     this.connError = '';
     const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const wsUrl = `${wsProto}://${location.hostname}:${location.port || 18789}`;
+    const wsUrl = `${wsProto}://${location.host}`;
     this.ws = new WsClient(wsUrl);
     try {
       await this.ws.connect(sanitizedToken, 'Browser UI');

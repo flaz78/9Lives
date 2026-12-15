@@ -73,12 +73,43 @@ A **Live** is an AI agent with its own identity, memory and capabilities.
 
 ---
 
+### Model and reasoning settings
+
+In **Lives**, select an AI connection to load its models. Select **Custom model ID**
+to enter an ID that the provider does not list. **Model default** omits the
+reasoning parameter. Changing the model or connection resets the effort.
+Existing Lives keep their provider defaults until you save a choice.
+
+For Strata, enter `qwen4-35b-a3b-balanced`. The available levels are Off, Low,
+High and Extra high. The gateway sends `reasoning_effort` with each request.
+The server must support that setting. The gateway applies migration
+`011_live_reasoning.sql` at startup.
+
+### Raspberry Pi updates and LAN access
+
+From the repository root, run `docker compose up -d --build --no-deps gateway`
+to update an existing deployment. The first build populates the pnpm cache.
+Subsequent source edits reuse dependencies and rebuild the affected stage.
+Open `http://<raspberry-ip>:3000/ui/` using the host port published by Compose.
+The UI uses the same host and port for WebSocket connections. Use HTTPS with
+WebSocket upgrades on untrusted networks to protect the gateway token.
+
 ## Skills
 
 Skills extend what a Live can do.  
 They are simple **TypeScript functions**.
 
 ---
+
+### SearXNG web search
+
+Enable `json` alongside `html` in the SearXNG instance's `search.formats`.
+Under **Connectors → SearXNG**, save the base URL reachable from the gateway
+and click **Test saved URL**. For a service named `searxng` on the same
+Docker network, use `http://searxng:8080`. The instance runs separately.
+Enable the `searxng` skill on the Live that should use it, such as MyAssistant.
+The `searxng.search` tool accepts `query` and optional `max_results` (1–10,
+default 5). Tavily remains available independently.
 
 ## Crews
 
