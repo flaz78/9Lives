@@ -47,10 +47,20 @@ export async function checkpoint(id: string, phase: Phase, invocation?: string) 
     if (!result.rowCount) throw Error('Run fenced');
 }
 
+// Only exempt fully recorded research turns. A missing tool record, a mixed
+// turn or an unknown action must still require manual reconciliation.
+const researchOnly = `(EXISTS (SELECT 1 FROM harness_tools t
+    WHERE t.run_id=harness_runs.id AND t.invocation=harness_runs.invocation
+      AND t.tool IN ('searxng.search','browser.extractText'))
+    AND NOT EXISTS (SELECT 1 FROM harness_events e
+      LEFT JOIN harness_tools t ON t.run_id=e.run_id AND t.invocation=e.invocation
+      WHERE e.run_id=harness_runs.id AND e.phase='dispatch'
+        AND (t.tool IS NULL OR t.tool NOT IN ('searxng.search','browser.extractText'))))`;
+
 export async function finish(id: string, state: 'completed'|'failed'|'cancelled',failure?:'budget'|'execution'|'aborted') {
     const result = await query(`UPDATE harness_runs SET ${advance},
-        failures=$3, state=CASE WHEN phase='dispatch' OR (phase='returned' AND $2='failed') THEN 'paused' ELSE $2 END,
-        phase=CASE WHEN phase='dispatch' OR (phase='returned' AND $2='failed') THEN 'ambiguous' ELSE phase END
+        failures=$3, state=CASE WHEN (phase='dispatch' OR (phase='returned' AND $2='failed')) AND NOT ${researchOnly} THEN 'paused' ELSE $2 END,
+        phase=CASE WHEN phase='dispatch' OR (phase='returned' AND $2='failed') THEN CASE WHEN ${researchOnly} THEN 'interrupted' ELSE 'ambiguous' END ELSE phase END
         WHERE id=$1 AND state IN ('queued','running') AND lease_until>now()
         RETURNING state`, [id,state,failure]);
     return result.rows[0]?.state;
@@ -58,8 +68,9 @@ export async function finish(id: string, state: 'completed'|'failed'|'cancelled'
 
 export async function recover() {
     await query("UPDATE harness_approvals SET status='expired' WHERE status IN ('pending','approved') AND expires_at<=now()");
-    await query(`UPDATE harness_runs SET ${advance}, state='paused',
-        phase=CASE WHEN phase IN ('dispatch','returned') THEN 'ambiguous' ELSE 'interrupted' END
+    await query(`UPDATE harness_runs SET ${advance},
+        state=CASE WHEN phase IN ('dispatch','returned') AND ${researchOnly} THEN 'failed' ELSE 'paused' END,
+        phase=CASE WHEN phase IN ('dispatch','returned') AND NOT ${researchOnly} THEN 'ambiguous' ELSE 'interrupted' END
         WHERE state IN ('queued','running') AND lease_until<=now()`);
     await query("UPDATE harness_occurrences SET state='ambiguous' WHERE state='active' AND lease_until<=now()");
     await query("DELETE FROM harness_runs WHERE NOT archived AND state IN ('failed','completed','cancelled') AND updated_at < now()-interval '30 days'");

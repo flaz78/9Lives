@@ -103,7 +103,14 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
     control.signal.throwIfAborted();
     await control.recordTool?.(invocation,tool.name);
     await control.checkpoint('dispatch',invocation);
-    const result = await tool.handler(ctx,args);
+    let result;
+    try {
+        result = await tool.handler(ctx,args);
+    } catch (error) {
+        if (control.signal.aborted || tool.sideEffecting !== false ||
+            !['searxng.search','browser.extractText'].includes(tool.name)) throw error;
+        result = {error:'Web read failed. Use other available evidence or report the missing information.'};
+    }
     await control.checkpoint('returned',invocation);
     return result;
 }

@@ -165,6 +165,25 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     await assert.rejects(retry.resume(failed,ticket,{sessionKey:'again'}));
     assert.equal((await Promise.allSettled([again(),again()])).filter(x=>x.status==='fulfilled').length,1);
     }
+    for (const mode of ['dispatch','returned','expired','mixed']) {
+        const id=randomUUID(), key='research-'+mode;
+        await store.createRun(id,ticket,key);
+        await store.checkpoint(id,'model');
+        for (const name of [mode==='mixed'?'gmail.sendEmail':'searxng.search','browser.extractText']) {
+            const invocation=randomUUID();
+            await store.recordTool(id,invocation,name);
+            await store.checkpoint(id,'dispatch',invocation);
+            if(name!=='browser.extractText'||mode==='returned') await store.checkpoint(id,'returned',invocation);
+        }
+        if(mode==='expired'){
+            await query('UPDATE harness_runs SET lease_until=now() WHERE id=$1',[id]);
+            await store.recover();
+        } else await store.finish(id,'failed','execution');
+        const last=(await store.replay(id,ticket)).at(-1);
+        assert.equal(last.phase, mode==='mixed'?'ambiguous':'interrupted');
+        assert.equal(last.state, mode==='mixed'?'paused':'failed');
+        if(mode!=='mixed') assert.equal((await retry.start({sessionKey:key})).status,'completed');
+    }
     const crash = randomUUID();
     await store.createRun(crash,ticket,'effect');
     await store.checkpoint(crash,'model');
