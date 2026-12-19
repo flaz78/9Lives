@@ -69,7 +69,35 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     t.after(()=>pool.end());
     const store = await import('../src/runtime/runStore.js');
     const {nativeRuntime} = await import('../src/runtime/nativeRuntime.js');
-    const {runLive} = await import('../src/runtime/orchestrator.js');
+    const {runLive,explicitSearch} = await import('../src/runtime/orchestrator.js');
+    const prompt='Cerca sul web le ultime notizie di Saluzzo e fammi un riepilogo citando le fonti';
+    assert.equal(explicitSearch(prompt),'le ultime notizie di Saluzzo');
+    assert.equal(explicitSearch('Non cercare sul web dati personali'),'');
+    assert.equal(explicitSearch('Cerca in memoria la mia nota'),'');
+    const {toolRegistry:registry}=await import('../src/runtime/toolRegistry.js');
+    await import('../src/runtime/searxngTools.js');
+    const search=registry.getTool('searxng.search')!;
+    const saved=search.handler;
+    let queries=0;
+    search.handler=async(_,args)=>{
+        assert.equal(args.query,'le ultime notizie di Saluzzo');
+        queries++;
+        return {results:[{title:'test',content:'data',url:'https://example.org/news'}]};
+    };
+    const tg={liveId:'fixture',sessionKey:'telegram:live:fixture:test:1',userMessage:prompt,
+        approver:{principal:'test',scope:'test',notify:async()=>{throw Error('Unexpected approval');},autoResearch:async()=>true}};
+    await runLive(tg);
+    assert.equal(queries,0);
+    await query("UPDATE lives SET skills='[\"searxng\"]' WHERE id='fixture'");
+    const answer=await runLive(tg);
+    assert.equal(queries,1);
+    assert.match(answer,/fixture-answer/);
+    assert.match(answer,/https:\/\/example.org\/news/);
+    await runLive({...tg,allowedToolNames:['job.list']});
+    assert.equal(queries,1);
+    await query("UPDATE lives SET skills='[]' WHERE id='fixture'");
+    await query("DELETE FROM chat_history WHERE session_key=$1",[tg.sessionKey]);
+    search.handler=saved;
 
     const ticket = randomUUID();
     let run = '', final = '';
