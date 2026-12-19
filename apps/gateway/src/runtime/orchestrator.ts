@@ -1,3 +1,4 @@
+import { fitRequest, contextLimit, disclose } from './context.js';
 // Copyright (c) 2026 Flavio Cerato
 import { dispatch } from './executionGateway.js';
 import type { Approver } from './approvals.js';
@@ -26,8 +27,6 @@ const BUILTIN_SKILLS = ['chat_memory'];
 const promptBuilder = new PromptBuilder(BOOTSTRAP_DIR);
 
 const guardrailLoader = new GuardrailLoader(BOOTSTRAP_DIR);
-const MEMORY_EXCHANGES_LIMIT = 10;
-const MEMORY_MESSAGE_LIMIT = MEMORY_EXCHANGES_LIMIT * 2;
 const MAX_TOOL_CONTENT_CHARS = 24_000;
 const MAX_TOOL_STRING_CHARS = 8_000;
 const MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -37,6 +36,7 @@ export interface RunOptions {
     signal?: AbortSignal;
     causeId?: string;
     timeoutMs?: number;
+    parentCrew?: {id:string,session:string};
     approver?: Approver;
     replayTicket?: string;
     onRun?: (id:string,ticket:string) => void;
@@ -221,14 +221,15 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
 
         // Load associated skills
         const skillLoader = new SkillLoader(SKILLS_DIR);
-        await skillLoader.loadAll();
         const associatedSkillNames = Array.from(new Set([...(live.skills || []), ...BUILTIN_SKILLS]));
         // Filter skills through guardrails (blocked skills never reach the LLM)
         const guardrailFilteredSkills = enforcer.filterAllowedSkills(associatedSkillNames);
-        const associatedSkills = guardrailFilteredSkills
+        await skillLoader.loadAll(guardrailFilteredSkills);
+        const permitted = guardrailFilteredSkills
             .map((name: string) => skillLoader.getSkill(name))
             .filter((skill): skill is SkillDefinition => Boolean(skill));
 
+        const {active:associatedSkills,catalog} = disclose(permitted,userMessage,process.env.PROGRESSIVE_SKILLS==='1');
         // Build composite system prompt
         const systemPrompt = await promptBuilder.buildSystemPrompt({
             ...live,
@@ -243,7 +244,7 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
             function: {
                 name: t.name.replace(/\./g, '__'),
                 description: t.description,
-                parameters: t.input,
+                parameters: t.input ?? toolRegistry.getTool(t.name)?.inputSchema,
             }
         })));
         const filteredTools = Array.isArray(requestedToolNames) && requestedToolNames.length > 0
@@ -251,21 +252,19 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
             : tools;
         const allowedToolNames = new Set(filteredTools.map((tool) => tool.function.name.replace(/__/g, '.')));
 
-        // 5. Fetch chat history (last 10 user/assistant exchanges)
         const historyRes = await query(
-            'SELECT role, content FROM chat_history WHERE live_id=$1 AND session_key=$2 ORDER BY created_at DESC, id DESC LIMIT $3',
-            [liveId, sessionKey, MEMORY_MESSAGE_LIMIT]
-        );
-        const history = historyRes.rows.reverse();
-
-        const currentUserContent = await buildUserMessageContent(userMessage, channelContext);
-
-        const messages: any[] = [
-            { role: 'system', content: systemPrompt },
-            ...history,
-            { role: 'user', content: currentUserContent },
-        ];
-
+            `(SELECT id,role,content FROM chat_history WHERE live_id=$1 AND session_key=$2 ORDER BY id LIMIT 2)
+             UNION
+             (SELECT id,role,content FROM chat_history WHERE live_id=$1 AND session_key=$2
+              AND content ~* '(goal|must|constraint|decision|prefer|pending|todo|source|fact|obiettivo|vincolo|fonte|ricorda|da fare)'
+              ORDER BY id DESC LIMIT 50)
+             UNION
+             (SELECT id,role,content FROM chat_history WHERE live_id=$1 AND session_key=$2 ORDER BY id DESC LIMIT 200)
+             ORDER BY id`,[liveId,sessionKey]);
+        const history = historyRes.rows;
+        const system = {role:'system',content:systemPrompt+(catalog ? '\nAssigned skills: '+catalog : '')};
+        const messages:any[] = [{role:'user',content:await buildUserMessageContent(userMessage,channelContext)}];
+        const limit = contextLimit();
         let fullText = '';
         let iteration = 0;
         const maxIterations = enforcer.maxIterations;
@@ -286,10 +285,16 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
             }
 
             logger.info(`Requesting completion for ${liveId} (Model: ${modelName}, Iteration: ${iteration})`);
+            const window = fitRequest(system,history,messages,filteredTools,limit);
+            if (window.compact && history.length && iteration === 1) {
+                await query(`INSERT INTO context_checkpoints(source_id,version,selected_ids,estimated_tokens)
+                    SELECT id,$2,$3,$4 FROM chat_history WHERE id=$1 ON CONFLICT DO NOTHING`,
+                    [history.at(-1).id,window.version,window.ids,window.used]);
+            }
             const completion = await client.chat.completions.create({
                 model: modelName,
                 ...reasoningParams(modelName, live.reasoning_effort),
-                messages: messages,
+                messages: window.input as any,
                 tools: filteredTools.length > 0 ? filteredTools : undefined,
                 tool_choice: filteredTools.length > 0 ? 'auto' : undefined,
             }, { signal });
@@ -357,8 +362,11 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
                         const names = [...(current.skills || []),...BUILTIN_SKILLS];
                         const guard = guardrailLoader.merge(await guardrailLoader.loadGlobal(),
                             guardrailLoader.loadForLive(current));
+                        const currentLoader = new SkillLoader(SKILLS_DIR);
+                        await currentLoader.loadAll(names);
                         const assigned = names.some((name:string) =>
                             new GuardrailEnforcer(guard).isSkillAllowed(name) &&
+                            currentLoader.getSkill(name)?.revision === skillLoader.getSkill(name)?.revision &&
                             skillLoader.getSkill(name)?.tools.some(t=>t.name===realName));
                         return {guard, assigned, profile:process.env.TOOL_PROFILE ?? 'supervised',
                             grants:(process.env.AUTONOMOUS_TOOLS ?? '').split(',')};
@@ -393,26 +401,9 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
         signal.throwIfAborted();
 
         // 6. Persist conversation to history
-        await Promise.all([
-            query('INSERT INTO chat_history (live_id, session_key, role, content) VALUES ($1, $2, $3, $4)', [liveId, sessionKey, 'user', userMessage]),
-            query('INSERT INTO chat_history (live_id, session_key, role, content) VALUES ($1, $2, $3, $4)', [liveId, sessionKey, 'assistant', fullText])
-        ]).catch(e => logger.warn(`Failed to persist chat history for live ${liveId}: ${e.message}`));
-
-        await query(
-            `DELETE FROM chat_history
-             WHERE live_id = $1
-               AND session_key = $2
-               AND id IN (
-                   SELECT id
-                   FROM chat_history
-                   WHERE live_id = $1
-                     AND session_key = $2
-                   ORDER BY created_at DESC, id DESC
-                   OFFSET $3
-               )`,
-            [liveId, sessionKey, MEMORY_MESSAGE_LIMIT]
-        ).catch(e => logger.warn(`Failed to prune chat history for live ${liveId}: ${e.message}`));
-
+        await query(`INSERT INTO chat_history(live_id,session_key,role,content,parent_crew,parent_session)
+            VALUES ($1,$2,'user',$3,$5,$6),($1,$2,'assistant',$4,$5,$6)`,
+            [liveId,sessionKey,userMessage,fullText,opts.parentCrew?.id,opts.parentCrew?.session]);
         return fullText;
 
     } catch (e: any) {

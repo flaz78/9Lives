@@ -60,6 +60,18 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     assert(!JSON.stringify(events).includes('canary'));
     assert.equal(await store.finish(run,'cancelled'),undefined);
 
+    await query(`INSERT INTO chat_history(live_id,session_key,role,content)
+        SELECT 'fixture','long','user','fact '||n FROM generate_series(1,32) n`);
+    await runLive({...request,sessionKey:'long'});
+    assert.equal((await query("SELECT id FROM chat_history WHERE session_key='long'")).rowCount,34);
+    const cp = await query('SELECT selected_ids FROM context_checkpoints');
+    assert.equal(cp.rowCount,1);
+    const other = await query("SELECT id FROM chat_history WHERE session_key='canary-session'");
+    assert(other.rows.every(x=>!cp.rows[0].selected_ids.includes(x.id)));
+    await query("DELETE FROM chat_history WHERE session_key='long'");
+    assert.equal((await query('SELECT * FROM context_checkpoints')).rowCount,0);
+    assert.equal(other.rowCount,2);
+
     const blocked = nativeRuntime(async (_,ctx)=>{
         await sleep(5000,undefined,{signal:ctx.signal});
         return 'unexpected';

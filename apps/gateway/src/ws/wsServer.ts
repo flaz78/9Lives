@@ -708,6 +708,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const { id, prompt, sessionKey } = req.params;
             if (!id) { err(ws, req.id, 'INVALID_PARAMS', 'id required'); break; }
             const sKey = sessionKey ?? getWsCrewSessionKey(ws, id);
+            if (typeof sKey !== 'string' || /^(telegram|whatsapp|cron):|:run-/i.test(sKey)) {
+                err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
+                break;
+            }
             ok(ws, req.id, { sessionKey: sKey, status: 'started' });
             const { runCrew } = await import('../runtime/crewOrchestrator.js');
             runCrew({
@@ -726,6 +730,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const { id, sessionKey, limit } = req.params;
             if (!id) { err(ws, req.id, 'INVALID_PARAMS', 'id required'); break; }
             const sKey = sessionKey ?? getWsCrewSessionKey(ws, id);
+            if (typeof sKey !== 'string' || /^(telegram|whatsapp|cron):|:run-/i.test(sKey)) {
+                err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
+                break;
+            }
             const result = await query(
                 `SELECT role, content, session_key AS "sessionKey", created_at AS "createdAt"
                  FROM crew_chat_history
@@ -743,6 +751,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const { id, sessionKey } = req.params;
             if (!id) { err(ws, req.id, 'INVALID_PARAMS', 'id required'); break; }
             const sKey = sessionKey ?? getWsCrewSessionKey(ws, id);
+            if (typeof sKey !== 'string' || /^(telegram|whatsapp|cron):|:run-/i.test(sKey)) {
+                err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
+                break;
+            }
             await query(
                 'DELETE FROM crew_chat_history WHERE crew_id = $1 AND session_key = $2',
                 [id, sKey]
@@ -894,6 +906,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const { message, liveId, sessionKey, attachments: rawAttachments } = req.params;
             if (!liveId) { err(ws, req.id, 'INVALID_PARAMS', 'liveId required'); break; }
             const sKey = sessionKey ?? getWsSessionKey(ws, liveId);
+            if (typeof sKey !== 'string' || /^(telegram|whatsapp|cron):|:run-/i.test(sKey)) {
+                err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
+                break;
+            }
             ok(ws, req.id, { sessionKey: sKey });
 
             // Process base64 attachments: save to disk and build attachment metadata
@@ -954,6 +970,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const { liveId, sessionKey, limit } = req.params;
             if (!liveId) { err(ws, req.id, 'INVALID_PARAMS', 'liveId required'); break; }
             const sKey = sessionKey ?? getWsSessionKey(ws, liveId);
+            if (typeof sKey !== 'string' || /^(telegram|whatsapp|cron):|:run-/i.test(sKey)) {
+                err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
+                break;
+            }
             const result = await query(
                 `SELECT role, content, session_key AS "sessionKey", created_at AS "createdAt"
                  FROM chat_history
@@ -971,6 +991,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const { liveId, sessionKey } = req.params;
             if (!liveId) { err(ws, req.id, 'INVALID_PARAMS', 'liveId required'); break; }
             const sKey = sessionKey ?? getWsSessionKey(ws, liveId);
+            if (typeof sKey !== 'string' || /^(telegram|whatsapp|cron):|:run-/i.test(sKey)) {
+                err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
+                break;
+            }
             await query(
                 'DELETE FROM chat_history WHERE live_id = $1 AND session_key = $2',
                 [liveId, sKey]

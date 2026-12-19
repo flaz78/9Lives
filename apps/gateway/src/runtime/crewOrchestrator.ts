@@ -1,3 +1,4 @@
+import { selectHistory, contextLimit } from './context.js';
 import { lanes, SessionLanes } from './lanes.js';
 // Copyright (c) 2026 Flavio Cerato
 import OpenAI from 'openai';
@@ -53,8 +54,6 @@ const MAX_MEMBER_ATTEMPTS = 3;
 const MAX_SUPERVISOR_STEPS = 4;
 const MIN_DRAFT_CONTENT_CHARS = 600;
 const MAX_HANDOFF_CHARS = 18_000;
-const CREW_MEMORY_EXCHANGES_LIMIT = 10;
-const CREW_MEMORY_MESSAGE_LIMIT = CREW_MEMORY_EXCHANGES_LIMIT * 2;
 
 function inferStepKind(task: string): StageKind {
     const normalized = task.toLowerCase();
@@ -204,16 +203,11 @@ async function getCrew(crewId: string) {
 
 async function getCrewHistory(crewId: string, sessionKey: string) {
     const res = await query(
-        `SELECT role, content
-         FROM crew_chat_history
-         WHERE crew_id = $1
-           AND session_key = $2
-         ORDER BY created_at DESC, id DESC
-         LIMIT $3`,
-        [crewId, sessionKey, CREW_MEMORY_MESSAGE_LIMIT]
-    );
-
-    return res.rows.reverse() as Array<{ role: string; content: string }>;
+        `(SELECT id,role,content FROM crew_chat_history WHERE crew_id=$1 AND session_key=$2 ORDER BY id LIMIT 2)
+         UNION
+         (SELECT id,role,content FROM crew_chat_history WHERE crew_id=$1 AND session_key=$2 ORDER BY id DESC LIMIT 100)
+         ORDER BY id`,[crewId,sessionKey]);
+    return selectHistory(res.rows,Math.floor(contextLimit()/4)).messages;
 }
 
 function buildCrewContextualUserMessage(history: Array<{ role: string; content: string }>, userMessage: string) {
@@ -236,31 +230,8 @@ function buildCrewContextualUserMessage(history: Array<{ role: string; content: 
 }
 
 async function persistCrewHistory(crewId: string, sessionKey: string, userMessage: string, assistantText: string) {
-    await Promise.all([
-        query(
-            'INSERT INTO crew_chat_history (crew_id, session_key, role, content) VALUES ($1, $2, $3, $4)',
-            [crewId, sessionKey, 'user', userMessage]
-        ),
-        query(
-            'INSERT INTO crew_chat_history (crew_id, session_key, role, content) VALUES ($1, $2, $3, $4)',
-            [crewId, sessionKey, 'assistant', assistantText]
-        ),
-    ]);
-
-    await query(
-        `DELETE FROM crew_chat_history
-         WHERE crew_id = $1
-           AND session_key = $2
-           AND id IN (
-               SELECT id
-               FROM crew_chat_history
-               WHERE crew_id = $1
-                 AND session_key = $2
-               ORDER BY created_at DESC, id DESC
-               OFFSET $3
-           )`,
-        [crewId, sessionKey, CREW_MEMORY_MESSAGE_LIMIT]
-    );
+    await query(`INSERT INTO crew_chat_history(crew_id,session_key,role,content)
+        VALUES ($1,$2,'user',$3),($1,$2,'assistant',$4)`,[crewId,sessionKey,userMessage,assistantText]);
 }
 
 async function clearCrewHistory(crewId: string, sessionKey: string) {
@@ -377,6 +348,7 @@ async function runMember(
     const toolOutputs: MemberToolOutput[] = [];
 
     const response = await runLive({
+        parentCrew: {id:opts.crewId,session:opts.sessionKey},
         approver: opts.approver,
         signal: opts.signal,
         causeId: opts.causeId,
