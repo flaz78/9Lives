@@ -1,0 +1,4 @@
+# Decisions
+1. Keep runLive callbacks as facade. Runtime starts a turn within a session, exposes capabilities, budget, cancellation, resume and typed outcome. Engine thread ID is optional. Provider only handles inference. Reimplement orchestration locally in TS. Evaluate SDK structured events behind opt-in in M4, app-server for interrupts. Never depend on internal crates.
+2. PostgreSQL owns state. Serialize transitions by locking run row, append sequenced allowlisted events in same transaction. Replay by principal and cursor, never rerun model. Retain until configured purge. Checkpoint before dispatch and after response. Ambiguous writes pause for reconciliation.
+3. Channel → authenticated control plane → session admission → Native → configured model (prompt, history, tool output) → execution policy → handler. Remote model or connector may receive content. Require explicit configuration. No external telemetry. ACP transfers evidence only.

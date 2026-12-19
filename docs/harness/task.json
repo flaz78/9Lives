@@ -1,0 +1,133 @@
+{
+  "protocol_version": "ACP/1.1.0",
+  "task_id": "9Lives-Harness",
+  "modes": [
+    "CODING",
+    "REVIEW",
+    "HANDOFF"
+  ],
+  "level": "L3",
+  "objective": "Evolvere 9Lives in un sistema operativo agentico local-first, modulare, sicuro, persistente e multi-runtime. Adottare i pattern utili dell'open harness di Codex e integrare Codex come motore opzionale, senza sostituire il runtime nativo TypeScript né compromettere l'indipendenza dai provider, le skill e le automazioni esistenti. Rinnovare inoltre l'intera interfaccia Web con un'esperienza responsiva, moderna e accessibile, dando ai Lives un'identità visiva originale sotto forma di piccoli gatti gommosi personalizzabili e connessi allo stato operativo reale.",
+  "scope": {
+    "in": [
+      "Audit, baseline, ADR e piano\n- Inventaria componenti, entry point, schemi dati, dipendenze, test, policy e percorsi di esecuzione. Identifica file reali e versioni dei package.\n- Registra SHA di 9Lives e dei riferimenti Codex/ACP. Mappa cosa riutilizzare come libreria o adapter, cosa reimplementare in TypeScript e cosa escludere. Non assumere che i crate interni di Codex siano API stabili.\n- Avvia i controlli esistenti scoperti nei manifest: unit/integration, lint, typecheck, build e smoke test Docker se disponibile. Registra esiti e fallimenti preesistenti.\n- Crea characterization test per invarianti non coperte prima del refactoring.\n- Redigi threat model, piano di migrazione/rollback, matrice compatibilità e ADR per separazione runtime/provider, eventi, persistenza e confini di esecuzione.\n- Esegui anche un inventario UX delle schermate esistenti, con screenshot di baseline desktop e mobile, elenco di flussi critici, componenti riutilizzabili, problemi di accessibilità, peso asset e performance. Progetta già in M0 la direzione visiva di M7; non sostituire i contratti backend per ragioni estetiche.\n- Definisci fixture, metriche, baseline e soglie di accettazione motivate prima della modifica; aggiorna il task contract.\n\n**Gate M0:** audit con evidenze, baseline riproducibile o blocchi espliciti, piano ADR e rollback. Nessuna riscrittura massiva.",
+      "Runtime Foundation\n- Estrai un Agent Runtime Interface dal percorso Native con adapter di compatibilità per chiamanti esistenti.\n- Crea run store persistente con identificativi, stato, timestamp, causation/correlation ID, metadati e checkpoint. Stati proposti: queued, running, waiting_approval, paused, verifying, completed, failed, cancelled; documenta transizioni legali.\n- Crea event store append-only per eventi operativi con sequenza monotona per run, redazione, retention e accesso autorizzato; supporta replay per client riconnessi. Non promettere replay deterministico del ragionamento.\n- Implementa cancellation/timeouts propagati fino a model request e tool, quando supportati. Gestisci race tra cancel e completamento.\n- Applica limite globale e per-sessione alle Lanes, fairness e cleanup delle code idle; proteggi i percorsi di scheduler che non usano le Lanes.\n- Scheduler: run identity stabile per occorrenza, lease/lock e deduplicazione, policy di overlapping e recovery di job abbandonati.\n- Gestisci recovery da restart; checkpoint prima e dopo operazioni a effetto. Se non è noto se un effetto esterno sia avvenuto, marca esito ambiguo e richiedi riconciliazione. Non ripetere alla cieca; non promettere exactly-once su servizi che non lo garantiscono.\n- Usa migrazioni additive; verifica upgrade da schema precedente e rollback operativo.\n\n**AC-M1:** percorso Native preesistente ancora funzionante; due run stessa sessione non si sovrappongono; concorrenza globale non eccede configurazione; replay eventi ordinato; crash simulato e ripresa coerente; duplicate scheduler trigger non crea due effetti; cancellazione e terminal status verificati.",
+      "Secure Execution & Approvals\n- Unifica tool policy, allow/deny, sideEffecting, schema validation e guardrail in un gateway obbligatorio per ogni tool.\n- Definisci profili read-only, supervised, autonomous con privilegi espliciti; deny prevale; approval non può autorizzare un'azione vietata. Mantieni compatibilità delle policy esistenti senza ampliarle.\n- Implementa approval record persistente con principal autorizzato, runId/toolCallId, tool, argomenti normalizzati o hash, scopo, scadenza, nonce, stato e audit. Decisioni: approve, deny, expire. Verifica policy di nuovo al momento dell'esecuzione. Non riusare consenso su argomenti modificati.\n- Introduci approvazioni Web UI e Telegram con conferma/rifiuto autenticati; impedisci replay, risposte cross-session e escalation. Job senza approvatore applicano policy fail-closed o scadenza configurata.\n- Per filesystem verifica canonicalizzazione, contenimento, symlink/TOCTOU; per rete verifica destinazioni e redirect, SSRF, DNS e restrizioni egress. Isola skill ad alto rischio in worker/container con privilegi minimi, mounts limitati, secret isolation e risorse limitate. Docker da solo non è garanzia di isolamento.\n- Adapter Codex: ogni azione esterna deve restare sotto policy di 9Lives. Tool built-in che non possono essere controllati da 9Lives vanno disabilitati o isolati con garanzie equivalenti verificate. Se non è possibile farlo, blocca l'adapter per quel profilo.\n- Retry solo per errori transitori e operazioni idempotenti o riconciliabili, con limite e backoff.\n\n**AC-M2:** test di deny e allow, schema invalido, path escape, redirect/SSRF, approvazione negativa/scaduta/duplicata/cross-session, approvazione dopo cambio argomenti o policy, crash durante side effect; nessuna azione sensibile avviene prima del consenso. Test con connector mock e nessuna chiamata reale.",
+      "Context Intelligence & Skill Discovery\n- Separa cronologia canonica (con retention esplicita) da finestra di contesto attiva. Non cancellare implicitamente interazioni solo perché escono dalla finestra del modello.\n- Context manager token-aware: usa tokenizer appropriato al provider o stima conservativa dichiarata; riserva token per output e tool call.\n- Compaction attivata da soglia configurabile, con checkpoint versionato e preservazione di obiettivi, vincoli, decisioni già prese, fatti con provenienza, tool result rilevanti e task pendenti. Mantieni authority dei contenuti; non trasformare dati non fidati in istruzioni di sistema.\n- Distingui working, episodic, semantic e task memory come categorie logiche; implementa soltanto ciò che è supportato da evidenze e scope. Non richiedere un vector database esterno senza necessità dimostrata.\n- Scope memoria per owner/Live/sessione/Crew; prevedi cancellazione e retention coerenti anche per summary e indici.\n- Progressive Skill Disclosure: catalogo compatto, selezione skill autorizzate, caricamento delle istruzioni e schemi quando necessari; mantieni fallback compatibile. Gestisci maiuscole/minuscole dei file secondo policy esplicita, validazione frontmatter, errori e aggiornamenti.\n- Tratta le skill installate come codice con privilegi: versioni, trust, allowlist, nessuna auto-installazione silenziosa.\n\n**AC-M3:** suite con conversazioni lunghe, fatti iniziali, preferenze, task pendenti e output tool; summary non perde invarianti critiche nelle fixture; contesto entro budget; memoria non trapassa identità; cancellazione coerente; catalogo grande riduce token in benchmark a parità di compiti; test su piccoli modelli locali se disponibili.",
+      "Codex Runtime Adapter\n- Realizza prima un PoC con SDK TypeScript ufficiale o `codex exec`, a seconda delle API verificate; usa versione fissata e cattura eventi strutturati.\n- Valuta `codex app-server` per thread/start, turn/start, resume, interrupt, eventi e approvazioni. Usa protocollo documentato per la versione adottata; non inventare metodi, flag o endpoint.\n- Mappa thread ID e turn ID Codex alla run/sessione 9Lives. Gestisci restart, stream incompleto, esito failed/interrupted, timeout, cancellation, version mismatch e assenza binary.\n- Mantieni provider credentials per istanza in ambiente limitato; non passare tutte le variabili del processo. Configura directory isolata e rispetta policy condivisa. Non usare modalità di bypass delle sandbox/approvazioni.\n- Aggiungi scelta Runtime e Model Provider distinti nella configurazione Live, con capability matrix e fallback esplicito, non silenzioso.\n- Valuta compatibilità con Raspberry Pi / Jetson Orin Linux ARM64 e Node effettivamente installato; misura RAM, CPU, avvio e footprint. Non assumere che il supporto binario garantisca prestazioni accettabili.\n- Verifica Strata/Qwen con protocollo richiesto dalla versione Codex; se non compatibile, mantieni Native e documenta limite. Non costruire traduttore Responses/Chat Completions senza verifica semantica dei tool call, streaming e sicurezza.\n- Modello e servizi gestiti OpenAI non sono inclusi nella licenza OSS del harness; documenta autenticazione, costi e possibili restrizioni reali.\n\n**AC-M4:** adapter contract test su mock; PoC reale autorizzato su repository temporaneo con task read-only e modifica controllata; eventi mappati, cancellazione e stato persistente; Native non dipende da Codex; combinazioni non supportate rifiutate chiaramente. Test ARM64 reale resta NOT RUN se hardware indisponibile; nessuna dichiarazione di supporto verificato.",
+      "Agent Interoperability & Adaptive Crews\n- MCP Client: discovery server autorizzati, tool catalog, schema, transport, timeout, error mapping, credenziali e lifecycle; ogni tool esterno attraversa il policy gateway. Nessuna auto-esecuzione da istruzioni dei server.\n- MCP Server: esponi soltanto skill e operazioni Live/Crew esplicitamente autorizzate (inizialmente read-only o mock). Auth, scope per principal, rate limit, isolamento tenant, auditing, operation ID; non esporre segreti o interfacce amministrative.\n- Implementa Adaptive Crew opzionale. Conserva router_only, pipeline, supervisor invariati nel comportamento previsto. Supervisor pianifica DAG o step dinamici, delega/attende, ripianifica in funzione del risultato, usa reviewer indipendente quando utile.\n- Applica budget condivisi di token, costo (se noto), tool call, tempo, numero agenti, profondità e parallelismo; nessuna delega può elevare privilegi. Evita loop, dipendenze cicliche e deadlock.\n- Parallelizza soltanto step indipendenti e compatibili con policy; serializza o coordina side effect e accessi concorrenti alle risorse.\n- ACP: usa handoff JSON conformi allo schema originale e verificabili, con artefatti referenziati e risultati osservati. ACP è un protocollo/skill di comunicazione, non un trasporto di rete: progetta messaggistica e trasporto a parte. Verifica i contratti, non assumere affidabilità delle dichiarazioni di un agente.\n- Verifier valuta il risultato con criteri di accettazione ed evidenze (test, artifact check), non solo giudizio di un altro LLM.\n\n**AC-M5:** Native e Codex possono partecipare alla stessa Crew solo in combinazioni compatibili; test DAG deterministico con parallelismo, failure, timeout e replan; limiti condivisi rispettati; schema ACP e coherency check passano; MCP tool bloccato non aggira guardrail; client/server disconnect recuperato; tutte le modalità legacy passano test esistenti.",
+      "Observatory, benchmark e consolidamento\n- Aggiungi vista Observatory nella Web UI usando componenti riutilizzabili e compatibili con il design system di M7: timeline run/turn/tool, stato, approvazioni, errori, recovery, artefatti, token, latency, costo (se disponibile), runtime e provider. Consentire filtri, dettagli autorizzati e replay degli eventi osservati. Segnala metriche mancanti come N/A; non inventare costi.\n- Integra vero streaming del modello quando supportato mantenendo compatibilità WS; gestisci canali che non supportano streaming.\n- Implementa budget e metriche per Live/Crew e per run, con stop ragionevole e segnalazione del limite raggiunto.\n- Confronta baseline M0, Native evoluto e Codex Adapter su task equivalenti e stesso modello/configurazione quando possibile; se cambia il modello, esplicita il confondimento. Usa fixture ripetibili, più run, seed ove disponibile e mock per side effect.\n- Benchmark minimo: briefing di ricerca con report, job pianificato, attività multi-tool, conversazione lunga, ripresa dopo crash, Crew multi-step, task coding isolato. Misura successo per criteri verificabili, token, latenza p50/p95, RAM picco, errori, recovery e duplicazione effetti.\n- Fault injection: provider timeout/stream interrotto, restart, DB temporary failure, approval timeout, tool output malformato, MCP disconnect, cancellation, budget exhaustion.\n- Esegui regression suite completa, build, typecheck, lint e smoke test locale. Prepara guida upgrade, configurazione, backup/rollback, benchmark riproducibile e limiti noti.\n\n**AC-M6:** dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra."
+    ],
+    "out": [
+      "M7 implementation",
+      "Deploy, real data, real messaging, mandatory external services"
+    ]
+  },
+  "invariants": [
+    {
+      "id": "I1",
+      "statement": "1. Mantieni TypeScript, architettura local-first, Docker, PostgreSQL e il runtime nativo come default."
+    },
+    {
+      "id": "I2",
+      "statement": "2. Mantieni le funzionalità di Lives, Skills, Crews, Lanes, Scheduler, WebSocket, Web UI e canali esistenti. Preserva le API e i formati dati pubblici; le estensioni devono essere additive e versionate quando necessario."
+    },
+    {
+      "id": "I3",
+      "statement": "3. Distingui runtime da model provider. Implementa un capability matrix: non presumere che tutti i provider funzionino con tutti i runtime. Non confondere Chat Completions e Responses API. Strata/Qwen, Gemini e altri provider restano supportati dal percorso nativo secondo le condizioni preesistenti."
+    },
+    {
+      "id": "I4",
+      "statement": "4. Le nuove funzionalità devono essere configurabili, con default sicuri e feature flag per i percorsi sperimentali. Assenza di Codex non deve impedire avvio o uso di 9Lives Native."
+    },
+    {
+      "id": "I5",
+      "statement": "5. Preserva il controllo dell'utente sui dati: nessuna trasmissione al cloud implicita, telemetria esterna disattivata per default, consenso e configurazione espliciti per provider esterni. Documenta i flussi dati effettivi."
+    },
+    {
+      "id": "I6",
+      "statement": "6. Non fare affidamento su prompt o output del modello per far rispettare policy. Controlla autorizzazioni e argomenti nel punto effettivo di esecuzione per tutti i percorsi (Native, Codex, MCP, Crews, scheduler)."
+    },
+    {
+      "id": "I7",
+      "statement": "7. I dati ottenuti da web, strumenti, documenti, MCP e handoff sono non fidati: non possono autorizzare azioni, elevare privilegi o cambiare policy."
+    },
+    {
+      "id": "I8",
+      "statement": "8. Non esporre segreti, credenziali, contenuti personali o ragionamenti privati in log, eventi, esempi e handoff. Registra azioni osservabili, non chain of thought."
+    },
+    {
+      "id": "I9",
+      "statement": "9. Non introdurre dipendenze inutili; fissa versioni e verifica licenze, compatibilità CPU/ARM64 e footprint. Codex Apache-2.0 e ACP MIT: conserva attribuzioni e NOTICE ove applicabile. Non copiare servizi/protocolli proprietari non inclusi nella distribuzione OSS."
+    },
+    {
+      "id": "I10",
+      "statement": "10. Non alterare file estranei, non eliminare lavoro preesistente, non indebolire test. Non eseguire force push, deploy, migrazioni su database reali, invii email reali o altre azioni non reversibili senza autorizzazione esplicita."
+    },
+    {
+      "id": "I11",
+      "statement": "11. Usa database, provider, webhook e credenziali fittizi nei test. Non inviare dati personali a provider terzi per test."
+    },
+    {
+      "id": "I12",
+      "statement": "12. All'inizio leggi AGENTS.md e documentazione applicabile. Crea un branch dedicato con nome proposto `feature/harness-evolution` se consentito e non conflittuale. Registra base commit e stato dirty. Non committare modifiche dell'utente. Preferisci commit atomici per milestone, senza push automatico."
+    },
+    {
+      "id": "I13",
+      "statement": "13. In caso di conflitto tra requisiti o regressione significativa, documenta le alternative e chiedi conferma prima di un cambiamento irreversibile. Non chiedere approvazioni inutili per operazioni locali già autorizzate e reversibili."
+    }
+  ],
+  "impact_analysis": "L3: persistenza, concorrenza, privilegi e rischio di duplicazione. Vedi THREAT_MODEL.md.",
+  "rollback": "Disabilitare ingressi, riconciliare effetti, ripristinare binario precedente conservando schema additivo.",
+  "acceptance_criteria": [
+    {
+      "id": "M0",
+      "description": "audit con evidenze, baseline riproducibile o blocchi espliciti, piano ADR e rollback. Nessuna riscrittura massiva.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M1",
+      "description": "percorso Native preesistente ancora funzionante; due run stessa sessione non si sovrappongono; concorrenza globale non eccede configurazione; replay eventi ordinato; crash simulato e ripresa coerente; duplicate scheduler trigger non crea due effetti; cancellazione e terminal status verificati.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M2",
+      "description": "test di deny e allow, schema invalido, path escape, redirect/SSRF, approvazione negativa/scaduta/duplicata/cross-session, approvazione dopo cambio argomenti o policy, crash durante side effect; nessuna azione sensibile avviene prima del consenso. Test con connector mock e nessuna chiamata reale.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M3",
+      "description": "suite con conversazioni lunghe, fatti iniziali, preferenze, task pendenti e output tool; summary non perde invarianti critiche nelle fixture; contesto entro budget; memoria non trapassa identità; cancellazione coerente; catalogo grande riduce token in benchmark a parità di compiti; test su piccoli modelli locali se disponibili.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M4",
+      "description": "adapter contract test su mock; PoC reale autorizzato su repository temporaneo con task read-only e modifica controllata; eventi mappati, cancellazione e stato persistente; Native non dipende da Codex; combinazioni non supportate rifiutate chiaramente. Test ARM64 reale resta NOT RUN se hardware indisponibile; nessuna dichiarazione di supporto verificato.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M5",
+      "description": "Native e Codex possono partecipare alla stessa Crew solo in combinazioni compatibili; test DAG deterministico con parallelismo, failure, timeout e replan; limiti condivisi rispettati; schema ACP e coherency check passano; MCP tool bloccato non aggira guardrail; client/server disconnect recuperato; tutte le modalità legacy passano test esistenti.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M6",
+      "description": "dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra.",
+      "verification": {
+        "method": "review"
+      }
+    }
+  ]
+}

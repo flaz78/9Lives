@@ -1,0 +1,2 @@
+# Proposed M7 tokens
+Graphite / ivory system theme, violet focus, mint success. 4px spacing scale, 12px corners, 44px main targets. Label and icon accompany state. Use keyboard accessible dialogs with focus return. Reduced motion disables idle animation. Prioritize waiting approval over running and expose all concurrent runs. Check 320/390/768/1024/1440 with keyboard, zoom and contrast tests. No assets introduced in M0.

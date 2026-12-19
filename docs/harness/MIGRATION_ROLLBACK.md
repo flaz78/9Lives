@@ -1,0 +1,2 @@
+# Operational rollback
+M0 uses no production changes. Discard test environment by stopping disposable container. For M1 first verify a restore of an encrypted backup in isolation. Apply additive SQL after 011, never rewrite history. Drain workers and disable new admission before downgrade. Inventory in-flight calls, reconcile unknown effects with receipts and quarantine claimed jobs. Run old reader on expanded schema, retain new tables for audit. Stop if legacy reads or data checks differ.

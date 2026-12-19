@@ -1,0 +1,3 @@
+# Compatibility
+All workspace packages 0.1.0. Node 22.14.0, pnpm 9.15.9, TS 5.9.3, Vite 6.4.6 Windows. Lit ^3.2.1, pg ^8.13.1, openai ^4.86.2, p-queue ^8.1.0, node-cron ^3.0.3. See apps/*/package.json for full ranges.
+Native default uses Chat Completions. Existing Strata/Qwen, Gemini and OpenAI configurations preserved, provider calls NOT RUN. Codex optional, deny unverified Responses/provider combinations. SDK and binary licensing, NOTICE, footprint and sandbox checks required before distribution. Raspberry Pi / Jetson NOT RUN. PostgreSQL 16 ARM image under Docker amd64 emulation does not qualify as device testing.
