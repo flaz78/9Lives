@@ -14,6 +14,7 @@ interface Live {
   id: string;
   name: string;
   system_prompt: string;
+  runtime_engine?: 'native' | 'codex';
   model_provider: string;
   model_name: string;
   reasoning_effort?: string | null;
@@ -325,7 +326,7 @@ export class LivesView extends LitElement {
       live.guardrail = null;
     }
 
-    console.log('Saving live:', live);
+
     try {
       if (this.showCreateModal) {
         await this.ws.request('live.create', live);
@@ -428,7 +429,8 @@ export class LivesView extends LitElement {
     this.showCreateModal = false;
     this.resetJobForm();
     this.loadJobs(live.id);
-    void this.loadModelOptions(live.llm_config_id || '', true);
+    if (live.runtime_engine === 'codex') this.customModel = true;
+    else void this.loadModelOptions(live.llm_config_id || '', true);
   }
 
   closeModal() {
@@ -561,12 +563,29 @@ export class LivesView extends LitElement {
           </div>
 
           <div class="form-group">
+            <label>Runtime
+              <select .value=${live.runtime_engine ?? 'native'} @change=${(e: Event)=>{
+                live.runtime_engine = (e.target as HTMLSelectElement).value as 'native'|'codex';
+                live.llm_config_id = '';
+                live.reasoning_effort = null;
+                live.model_provider = live.runtime_engine === 'codex' ? 'isolated-responses' : 'openai';
+                this.modelOptions = [];
+                this.customModel = true;
+                this.requestUpdate();
+              }}>
+                <option value="native">Native</option>
+                <option value="codex">Codex · isolated worker required</option>
+              </select>
+            </label>
+          </div>
+          ${live.runtime_engine === 'codex' ? html`<p>Provider: local Responses · text only</p>` : html`
+          <div class="form-group">
             <label>AI Connection (Provider)</label>
             <select @change=${async (e: any) => { live.llm_config_id = e.target.value; await this.loadModelOptions(live.llm_config_id || '', false); }}>
               <option value="" ?selected=${!live.llm_config_id}>Default (OpenAI Cloud)</option>
               ${this.llmConfigs.map(c => html`<option value=${c.id} ?selected=${live.llm_config_id === c.id}>${c.name} (${c.provider})</option>`)}
             </select>
-          </div>
+          </div>`}
 
           <div class="form-group">
             <label>LLM Model (Model ID)</label>

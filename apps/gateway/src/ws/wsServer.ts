@@ -1,3 +1,4 @@
+import { compatible } from '../runtime/codexAdapter.js';
 import { decide, type Approver } from '../runtime/approvals.js';
 // Copyright (c) 2026 Flavio Cerato
 import { Server } from 'http';
@@ -124,6 +125,17 @@ async function handleFrame(ws: WebSocket, wss: WebSocketServer, frame: Frame) {
 }
 
 async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) {
+    if (req.method === 'live.create' || req.method === 'live.update') {
+        const existing = req.method === 'live.update' ?
+            (await query('SELECT runtime_engine,model_provider,llm_config_id FROM lives WHERE id=$1',[req.params.id])).rows[0] : null;
+        const engine = req.params.runtime_engine ?? existing?.runtime_engine ?? 'native';
+        const provider = req.params.model_provider ?? existing?.model_provider ?? 'openai';
+        const connection = req.params.llm_config_id === undefined ? existing?.llm_config_id : req.params.llm_config_id;
+        if (!compatible(engine,provider) || (engine === 'codex' && connection)) {
+            err(ws,req.id,'UNSUPPORTED_RUNTIME','Codex requires an enabled isolated Responses worker and no external connection');
+            return;
+        }
+    }
     switch (req.method) {
         case 'approval.decide': {
             const {scope,nonce,approve} = req.params ?? {};
@@ -187,10 +199,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const content = `---\nid: ${id}\nname: "${name}"\ndescription: "${description}"\nmodel:\n  provider: ${model_provider}\n  name: ${model_name}${effort ? `\n  reasoning_effort: ${effort}` : ''}\n  config_id: ${llm_config_id}\nrouting:\n  default: ${routing_default}\nskills: ${JSON.stringify(skills)}\nwebhook_ids: ${JSON.stringify(webhook_ids)}\npolicy:\n  tool_allow: []\n  tool_deny: []\nmemory:\n  mode: workspace_md\n  files: []${guardrailYaml}\n---\n\n# Personality / SOUL\n${personality}\n`;
             await writeFile(filePath, content, 'utf8');
             await query(
-                `INSERT INTO lives (id, name, description, file_path, system_prompt, model_provider, model_name, channels, skills, webhook_ids, routing_default, llm_config_id, guardrail, reasoning_effort)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11, $12, $13::jsonb, $14)
-                 ON CONFLICT (id) DO UPDATE SET name=$2, description=$3, system_prompt=$5, model_provider=$6, model_name=$7, channels=$8::jsonb, skills=$9::jsonb, webhook_ids=$10::jsonb, routing_default=$11, llm_config_id=$12, guardrail=$13::jsonb, reasoning_effort=$14, updated_at=now()`,
-                [id, name, description, filePath, personality, model_provider, model_name, JSON.stringify(channels), JSON.stringify(skills), JSON.stringify(webhook_ids || []), routing_default, llm_config_id, guardrailJson ? JSON.stringify(guardrailJson) : null, effort]
+                `INSERT INTO lives (id, name, description, file_path, system_prompt, model_provider, model_name, channels, skills, webhook_ids, routing_default, llm_config_id, guardrail, reasoning_effort, runtime_engine)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11, $12, $13::jsonb, $14, $15)
+                 ON CONFLICT (id) DO UPDATE SET name=$2, description=$3, system_prompt=$5, model_provider=$6, model_name=$7, channels=$8::jsonb, skills=$9::jsonb, webhook_ids=$10::jsonb, routing_default=$11, llm_config_id=$12, guardrail=$13::jsonb, reasoning_effort=$14, runtime_engine=$15, updated_at=now()`,
+                [id, name, description, filePath, personality, model_provider, model_name, JSON.stringify(channels), JSON.stringify(skills), JSON.stringify(webhook_ids || []), routing_default, llm_config_id, guardrailJson ? JSON.stringify(guardrailJson) : null, effort, req.params.runtime_engine ?? 'native']
             );
             ok(ws, req.id, { id, name, file_path: filePath, skills });
             break;
@@ -566,7 +578,6 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             let { llm_config_id } = req.params;
             const guardrail = req.params.guardrail !== undefined ? req.params.guardrail : undefined;
 
-            logger.info(`Incoming live.update params: ${JSON.stringify(req.params)}`);
 
             if (llm_config_id === '') llm_config_id = null;
 
@@ -586,6 +597,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                   skills = COALESCE($9::jsonb, skills),
                   webhook_ids = COALESCE($10::jsonb, webhook_ids),
                   llm_config_id = CASE WHEN $11::text IS NOT NULL THEN $11 ELSE (CASE WHEN $12 = true THEN NULL ELSE llm_config_id END) END,
+                  runtime_engine = COALESCE($16,runtime_engine),
                   reasoning_effort = CASE WHEN $14::boolean THEN $15::text
                     WHEN $6 IS NOT NULL AND $6 <> model_name THEN NULL ELSE reasoning_effort END,
                   guardrail = CASE WHEN $13::text IS NOT NULL THEN $13::jsonb ELSE guardrail END,
@@ -599,7 +611,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     llm_config_id ?? null,
                     llm_config_id === null,
                     guardrail !== undefined ? JSON.stringify(guardrailJson) : null,
-                    effort !== undefined, effort ?? null]
+                    effort !== undefined, effort ?? null, req.params.runtime_engine ?? null]
             );
 
             // 2. Fetch full current state to sync to file

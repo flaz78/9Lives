@@ -1,3 +1,4 @@
+import { compatible, codexTurn } from './codexAdapter.js';
 import { fitRequest, contextLimit, disclose } from './context.js';
 // Copyright (c) 2026 Flavio Cerato
 import { dispatch } from './executionGateway.js';
@@ -68,7 +69,7 @@ async function getOpenAIClient(config?: { apiKey?: string; baseURL?: string }) {
 
 async function getLive(liveId: string) {
     const res = await query(
-        'SELECT id, name, system_prompt, model_provider, model_name, reasoning_effort, skills, llm_config_id, guardrail FROM lives WHERE id=$1',
+        'SELECT id, name, system_prompt, runtime_engine, model_provider, model_name, reasoning_effort, skills, llm_config_id, guardrail FROM lives WHERE id=$1',
         [liveId]
     );
     if (!res.rows.length) throw new Error(`Live not found: ${liveId}`);
@@ -188,6 +189,22 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
 
     try {
         const live = await getLive(liveId);
+        if (!compatible(live.runtime_engine,live.model_provider)) throw Error('Unsupported runtime/provider');
+        if (live.runtime_engine === 'codex') {
+            if (live.llm_config_id || channelContext?.attachments?.length) throw Error('Unsupported Codex input');
+            const history = await query(
+                'SELECT role,content FROM chat_history WHERE live_id=$1 AND session_key=$2 ORDER BY id DESC LIMIT 10',
+                [liveId,sessionKey]);
+            const text = await codexTurn(control,live.model_name,JSON.stringify({
+                live:live.system_prompt,conversation:history.rows.reverse(),request:userMessage
+            }));
+            signal.throwIfAborted();
+            await query(`INSERT INTO chat_history(live_id,session_key,role,content,parent_crew,parent_session)
+                VALUES ($1,$2,'user',$3,$5,$6),($1,$2,'assistant',$4,$5,$6)`,
+                [liveId,sessionKey,userMessage,text,opts.parentCrew?.id,opts.parentCrew?.session]);
+            onDelta?.(text);
+            return text;
+        }
         let apiKey = process.env.OPENAI_API_KEY;
         let baseUrl = process.env.OPENAI_BASE_URL;
 

@@ -1,0 +1,132 @@
+{
+  "protocol_version": "ACP/1.1.0",
+  "task_id": "9Lives-Harness-M4",
+  "source_agent": {
+    "name": "Codex"
+  },
+  "target_agent": {
+    "name": "9Lives maintainer"
+  },
+  "objective": "adapter contract test su mock; PoC reale autorizzato su repository temporaneo con task read-only e modifica controllata; eventi mappati, cancellazione e stato persistente; Native non dipende da Codex; combinazioni non supportate rifiutate chiaramente. Test ARM64 reale resta NOT RUN se hardware indisponibile; nessuna dichiarazione di supporto verificato.",
+  "status": "completed",
+  "level": "L3",
+  "repository": {
+    "branch": "feature/harness-evolution",
+    "base_commit": "96a61a298a931012c1c8e649cea28c0b7e7ccac7"
+  },
+  "completed_work": [
+    "Real offline CLI probe and two accepted event streams, isolated PostgreSQL IPC contracts passed"
+  ],
+  "verified_findings": [
+    {
+      "id": "F1",
+      "statement": "Real offline CLI probe and two accepted event streams, isolated PostgreSQL IPC contracts passed",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M4.md"
+        }
+      ]
+    }
+  ],
+  "unverified_hypotheses": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Isolated fixtures only",
+      "rationale": "Protect user data",
+      "decided_by": "user"
+    }
+  ],
+  "modified_artifacts": [
+    {
+      "path": "apps/control-ui/src/views/lives-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/orchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/ws/wsServer.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/tests/runtime.test.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/codexAdapter.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/015_engine.sql",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M4.md",
+      "change": "added"
+    },
+    {
+      "path": "tools/codex-fixture/probe.py",
+      "change": "added"
+    },
+    {
+      "path": "tools/codex-fixture/test.ps1",
+      "change": "added"
+    },
+    {
+      "path": "tools/codex-fixture/worker.py",
+      "change": "added"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "must",
+      "statement": "Preserve Native and WS contracts"
+    }
+  ],
+  "test_results": [
+    {
+      "name": "Codex probe",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Docker PostgreSQL 8/8",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "tsc and Vite",
+      "status": "passed",
+      "executed": true
+    }
+  ],
+  "open_issues": [
+    {
+      "id": "R1",
+      "description": "No managed provider or ARM64 validation. Worker requires isolated per-request provisioning.",
+      "severity": "major"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "N1",
+      "action": "M5 bounded adaptive Crew and scoped MCP"
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "M4",
+      "description": "adapter contract test su mock; PoC reale autorizzato su repository temporaneo con task read-only e modifica controllata; eventi mappati, cancellazione e stato persistente; Native non dipende da Codex; combinazioni non supportate rifiutate chiaramente. Test ARM64 reale resta NOT RUN se hardware indisponibile; nessuna dichiarazione di supporto verificato.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M4.md"
+        }
+      ]
+    }
+  ]
+}

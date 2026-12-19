@@ -1,3 +1,4 @@
+import { createServer as ipcServer } from 'node:net';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -136,6 +137,34 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
         assert.equal(outcome.text,action==='approve'?'sent':'blocked');
     }
     assert.equal(sent,1);
+    const {codexTurn,compatible,CodexEvents} = await import('../src/runtime/codexAdapter.js');
+    assert(compatible('native','google',false));
+    assert(!compatible('codex','ollama',true));
+    assert(!compatible('codex','isolated-responses',false));
+    assert.throws(()=>new CodexEvents().accept('{"type":"version","version":"old"}'));
+    const endpoint = process.platform==='win32' ? String.raw`\\.\pipe\lives-`+randomUUID() : '/tmp/'+randomUUID()+'.sock';
+    const thread = randomUUID();
+    let mode = 'complete';
+    const serverIPC = ipcServer(socket=>{
+        socket.on('error',()=>{});
+        socket.once('data',()=>{
+            if (mode==='abort') return;
+            socket.end([{type:'version',version:'codex-cli 0.179.0'},
+                {type:'thread.started',thread_id:thread},{type:'turn.started'},
+                {type:'item.completed',item:{type:'agent_message',text:'verified'}},
+                ...(mode==='complete'?[{type:'turn.completed'}]:[])].map(e=>JSON.stringify(e)+'\n').join(''));
+        });
+    });
+    await new Promise<void>(resolve=>serverIPC.listen(endpoint,resolve));
+    t.after(()=>{serverIPC.close();});
+    const cli = nativeRuntime(async (_,ctrl)=>codexTurn(ctrl,'fixture','test',endpoint));
+    const completed = await cli.start({sessionKey:'cli'});
+    assert.equal(completed.status,'completed');
+    assert.equal((await query('SELECT engine_thread FROM harness_runs WHERE id=$1',[completed.id])).rows[0].engine_thread,thread);
+    mode='incomplete';
+    assert.equal((await cli.start({sessionKey:'cli'})).status,'failed');
+    mode='abort';
+    assert.equal((await cli.start({sessionKey:'cli',timeoutMs:200})).status,'cancelled');
     let effects = 0;
     const fire = () => store.scheduled('fixture',new Date(0),async()=>{effects++;});
     await Promise.all([fire(),fire()]);
