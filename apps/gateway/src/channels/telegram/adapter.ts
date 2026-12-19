@@ -1,3 +1,4 @@
+import { authenticated } from '../../ws/authenticated.js';
 import { decide, type Notice } from '../../runtime/approvals.js';
 // Copyright (c) 2026 Flavio Cerato
 import TelegramBot from 'node-telegram-bot-api';
@@ -223,7 +224,7 @@ toolRegistry.register({
         const bot = bots.get(input.botId);
         if (!bot) throw new Error(`Telegram bot ${input.botId} non trovato o non inizializzato`);
         if (!input.text || input.text.trim().length === 0) {
-            logger.warn(`Telegram tool sendMessage called with empty text for bot ${input.botId}, chat ${input.chatId}`);
+            logger.warn('telegram channel event');
             return { success: false, message: 'Cannot send empty message' };
         }
         await sendTelegramText(bot, input.chatId, input.text);
@@ -299,7 +300,7 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
 
                     if (!isAllowed) {
                         const displayUsername = msg.from?.username ? `@${msg.from.username}` : 'no username';
-                        logger.warn(`Telegram (${config.id}): blocked message from unauthorized user ${fromId} (${displayUsername})`);
+                        logger.warn('telegram channel event');
                         // Explicitly notify user why they are blocked if not allowed
                         bot.sendMessage(chatId, "Spiacente, non sei autorizzato a usare questo bot (Whitelist check fallito).");
                         return;
@@ -418,6 +419,6 @@ export async function stopTelegramAdapter() {
 function broadcast(wss: WebSocketServer, event: string, payload: any) {
     const frame = JSON.stringify({ type: 'event', event, payload });
     wss.clients.forEach((client: any) => {
-        if (client.readyState === 1) client.send(frame);
+        if (authenticated.has(client) && client.readyState === 1) client.send(frame);
     });
 }

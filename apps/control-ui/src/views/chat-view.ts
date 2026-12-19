@@ -18,16 +18,6 @@ export class ChatView extends LitElement {
   @state() private userInput = '';
   @state() private lives: any[] = [];
   @state() private selectedLiveId = '';
-  @state() private approvals: Array<{nonce:string,scope:string,tool:string,fingerprint:string}> = [];
-  @state() private decisionError = '';
-
-  private async decide(nonce:string,scope:string,approve:boolean) {
-    try {
-      const result = await this.ws.request('approval.decide',{nonce,scope,approve});
-      this.decisionError = result.accepted ? '' : 'Request expired or unavailable';
-      this.approvals = this.approvals.filter(item=>item.nonce!==nonce);
-    } catch { this.decisionError = 'Unable to confirm. Check connection.'; }
-  }
 
   @state() private loading = false;
   @state() private pendingFiles: PendingFile[] = [];
@@ -224,11 +214,6 @@ export class ChatView extends LitElement {
   async firstUpdated() {
     await this.loadLives();
 
-    this.ws.on('approval.request', (notice:any) => {
-      this.approvals = [...this.approvals, notice];
-      setTimeout(()=>{ this.approvals = this.approvals.filter(a=>a !== notice); },120000);
-    });
-
     this.ws.on('chat.delta', (data: any) => {
       this.handleDelta(data);
     });
@@ -367,13 +352,6 @@ export class ChatView extends LitElement {
         </button>
       </div>
 
-      ${this.approvals.map(a=>html`
-        <section role="group" aria-label="Tool approval">
-          <strong>Allow ${a.tool} once?</strong> Request ${a.fingerprint}
-          <button @click=${()=>this.decide(a.nonce,a.scope,false)}>Deny</button>
-          <button @click=${()=>this.decide(a.nonce,a.scope,true)}>Approve</button>
-        </section>`)}
-      <span role="alert">${this.decisionError}</span>
       <div class="chat-container">
         <div class="messages">
           ${this.messages.map(m => html`

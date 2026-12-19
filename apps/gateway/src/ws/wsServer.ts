@@ -1,3 +1,4 @@
+import { authenticated } from '../ws/authenticated.js';
 import { compatible } from '../runtime/codexAdapter.js';
 import { decide, type Approver } from '../runtime/approvals.js';
 // Copyright (c) 2026 Flavio Cerato
@@ -40,7 +41,7 @@ function err(ws: WebSocket, id: string, code: string, message: string) {
 
 function event(wss: WebSocketServer, name: string, payload: any) {
     wss.clients.forEach((client: any) => {
-        if (client.readyState === WebSocket.OPEN) {
+        if (authenticated.has(client) && client.readyState === WebSocket.OPEN) {
             send(client, { type: 'event', event: name, payload });
         }
     });
@@ -75,15 +76,18 @@ export function setupWsServer(server: Server): WebSocketServer {
         });
 
         ws.on('close', () => {
+            authenticated.delete(ws);
+            principals.delete(ws);
             sessions.delete(ws);
             logger.info('WS connection closed');
         });
     });
 
     // Heartbeat every 30s
-    setInterval(() => {
+    const heartbeat = setInterval(() => {
         event(wss, 'health', { ts: new Date().toISOString() });
     }, 30_000);
+    wss.once('close',()=>clearInterval(heartbeat));
 
     logger.info('WebSocket server ready');
     return wss;
@@ -99,6 +103,7 @@ async function handleFrame(ws: WebSocket, wss: WebSocketServer, frame: Frame) {
             ws.close();
             return;
         }
+        authenticated.add(ws);
         principals.delete(ws);
         if (token && token !== 'change_me') principals.set(ws,crypto.randomUUID());
         sessions.set(ws, { deviceId: device.id, deviceName: device.name, authed: true });
@@ -119,8 +124,8 @@ async function handleFrame(ws: WebSocket, wss: WebSocketServer, frame: Frame) {
     try {
         await dispatch(ws, wss, req);
     } catch (e: any) {
-        logger.error(`Handler error [${req.method}]`, e);
-        err(ws, req.id, 'INTERNAL', e.message ?? 'Internal error');
+        logger.warn('WebSocket request failed');
+        err(ws, req.id, 'INTERNAL', 'Request failed');
     }
 }
 
@@ -137,6 +142,17 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
     }
     switch (req.method) {
+        case 'observatory.read': {
+            if (!principals.has(ws)) { err(ws,req.id,'DENIED','Configure a private gateway token'); break; }
+            const id = req.params?.id;
+            if (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
+                err(ws,req.id,'INVALID_PARAMS','Invalid run identifier');
+                break;
+            }
+            const {observe} = await import('../runtime/observatory.js');
+            ok(ws,req.id,await observe(id));
+            break;
+        }
         case 'approval.decide': {
             const {scope,nonce,approve} = req.params ?? {};
             const a = webApprover(ws,scope);

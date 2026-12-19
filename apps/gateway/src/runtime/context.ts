@@ -58,5 +58,5 @@ export function fitRequest(system:unknown,history:Row[],turn:any[],tools:unknown
     });
     const base = estimate([system,...costed])+estimate(tools)+imageReserve+256;
     const window = selectHistory(history,limit-base,Number(process.env.COMPACT_AT ?? 0.8));
-    return {...window,input:[system,...window.messages,...turn]};
+    return {...window,estimated:base+window.used,input:[system,...window.messages,...turn]};
 }

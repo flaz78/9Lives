@@ -1,3 +1,4 @@
+import { authenticated } from '../ws/authenticated.js';
 // Copyright (c) 2026 Flavio Cerato
 ﻿import cron from 'node-cron';
 import { scheduled, recover } from './runStore.js';
@@ -117,6 +118,6 @@ export async function reloadJobsUsingActiveServer() {
 function broadcast(wss: WebSocketServer, event: string, payload: any) {
     const frame = JSON.stringify({ type: 'event', event, payload });
     wss.clients.forEach((client: WebSocket) => {
-        if (client.readyState === 1) client.send(frame);
+        if (authenticated.has(client) && client.readyState === 1) client.send(frame);
     });
 }

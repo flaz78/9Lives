@@ -1,3 +1,5 @@
+import { identify, measure, reserve, BudgetExceeded } from './observatory.js';
+import { streamed } from './stream.js';
 import { compatible, codexTurn } from './codexAdapter.js';
 import { fitRequest, contextLimit, disclose } from './context.js';
 // Copyright (c) 2026 Flavio Cerato
@@ -37,6 +39,7 @@ export interface RunOptions {
     signal?: AbortSignal;
     causeId?: string;
     timeoutMs?: number;
+    crewBudget?: {remaining:number};
     delegation?: {remaining:number};
     parentCrew?: {id:string,session:string};
     approver?: Approver;
@@ -190,6 +193,7 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
 
     try {
         const live = await getLive(liveId);
+        await identify(control.runId,liveId,opts.parentCrew?.id,live.runtime_engine,live.model_provider);
         if (!compatible(live.runtime_engine,live.model_provider)) throw Error('Unsupported runtime/provider');
         if (live.runtime_engine === 'codex') {
             if (live.llm_config_id || channelContext?.attachments?.length) throw Error('Unsupported Codex input');
@@ -200,7 +204,8 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
                 live:live.system_prompt,conversation:history.rows.reverse(),request:userMessage
             });
             if (opts.delegation && (opts.delegation.remaining -= Buffer.byteLength(prompt)+24000)<0)
-                throw Error('Crew budget');
+                throw new BudgetExceeded();
+            await reserve(control.runId,Buffer.byteLength(prompt)+24000,opts.crewBudget);
             const text = await codexTurn(control,live.model_name,prompt);
             signal.throwIfAborted();
             await query(`INSERT INTO chat_history(live_id,session_key,role,content,parent_crew,parent_session)
@@ -312,24 +317,32 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
                     SELECT id,$2,$3,$4 FROM chat_history WHERE id=$1 ON CONFLICT DO NOTHING`,
                     [history.at(-1).id,window.version,window.ids,window.used]);
             }
-            if (opts.delegation && (opts.delegation.remaining -= Buffer.byteLength(JSON.stringify(window.input))+4096)<0)
-                throw Error('Crew budget');
-            const completion = await client.chat.completions.create({
+            if (opts.delegation && (opts.delegation.remaining -= window.estimated+4096)<0)
+                throw new BudgetExceeded();
+            const request: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
                 model: modelName,
                 ...reasoningParams(modelName, live.reasoning_effort),
                 messages: window.input as any,
                 ...(opts.delegation ? { max_completion_tokens:4096 } : {}),
                 tools: filteredTools.length > 0 ? filteredTools : undefined,
                 tool_choice: filteredTools.length > 0 ? 'auto' : undefined,
-            }, { signal });
+            };
+            await reserve(control.runId,window.estimated+Number(process.env.OUTPUT_RESERVE ?? 4096),opts.crewBudget);
+            const stream = !!live.model_provider && (process.env.STREAM_PROVIDERS ?? '').split(',').includes(live.model_provider);
+            const response = stream
+                ? await streamed(await client.chat.completions.create({...request,stream:true,
+                    stream_options:{include_usage:true}},{signal,maxRetries:0}),onDelta)
+                : await client.chat.completions.create(request,{signal,maxRetries:0}).then(c=>({
+                    message:c.choices[0].message,tokens:c.usage?.total_tokens
+                }));
             signal.throwIfAborted();
-
-            const responseMessage = completion.choices[0].message;
+            await measure(control.runId,response.tokens);
+            const responseMessage = response.message;
             messages.push(responseMessage);
 
             if (responseMessage.content) {
                 fullText += responseMessage.content;
-                onDelta?.(responseMessage.content);
+                if (!stream) onDelta?.(responseMessage.content);
             }
 
             if (responseMessage.tool_calls && responseMessage.tool_calls.length > 0) {
@@ -430,9 +443,8 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
             [liveId,sessionKey,userMessage,fullText,opts.parentCrew?.id,opts.parentCrew?.session]);
         return fullText;
 
-    } catch (e: any) {
-        const err = e instanceof Error ? e : new Error(String(e));
-        throw err;
+    } catch (e: unknown) {
+        throw e;
     }
 }
 

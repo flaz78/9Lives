@@ -1,3 +1,4 @@
+param([switch]$UI,[switch]$Benchmark)
 $ErrorActionPreference = 'Stop'
 $password = [guid]::NewGuid().ToString('N')
 $previous = $env:HARNESS_FIXTURE
@@ -28,6 +29,21 @@ try {
     try {
         node --import tsx --test tests/legacy.test.ts tests/runtime.test.ts tests/security.test.ts tests/context.test.ts tests/interop.test.ts
         if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
+        if ($UI) {
+            node --import tsx tests/observatory.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Observatory UI failed' }
+        }
+        if ($Benchmark) {
+            $base = '96a61a298a931012c1c8e649cea28c0b7e7ccac7'
+            $folder = 'dist/benchmark-' + [guid]::NewGuid().ToString('N')
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            git -C ../.. archive --format=tar --output="apps/gateway/$folder/base.tar" "${base}:apps/gateway/src"
+            if ($LASTEXITCODE -ne 0) { throw 'Baseline archive failed' }
+            tar -xf "$folder/base.tar" -C $folder
+            if ($LASTEXITCODE -ne 0) { throw 'Baseline extract failed' }
+            node --import tsx tests/benchmark.mjs $folder
+            if ($LASTEXITCODE -ne 0) { throw 'Benchmark failed' }
+        }
     } finally { Pop-Location }
 } finally {
     $env:HARNESS_FIXTURE = $previous

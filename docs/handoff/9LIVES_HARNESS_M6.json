@@ -1,0 +1,234 @@
+{
+  "protocol_version": "ACP/1.1.0",
+  "task_id": "9Lives-Harness-M6",
+  "source_agent": {
+    "name": "Codex"
+  },
+  "target_agent": {
+    "name": "9Lives maintainer"
+  },
+  "objective": "dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra.",
+  "status": "completed",
+  "level": "L3",
+  "repository": {
+    "branch": "feature/harness-evolution",
+    "base_commit": "96a61a298a931012c1c8e649cea28c0b7e7ccac7"
+  },
+  "completed_work": [
+    "Authenticated WS replay, streaming, budgets, E2E and benchmark verified"
+  ],
+  "verified_findings": [
+    {
+      "id": "F1",
+      "statement": "Authenticated WS replay, streaming, budgets, E2E and benchmark verified",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M6.md"
+        }
+      ]
+    }
+  ],
+  "unverified_hypotheses": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Isolated fixtures only",
+      "rationale": "Protect user data",
+      "decided_by": "user"
+    }
+  ],
+  "modified_artifacts": [
+    {
+      "path": "apps/control-ui/src/app-root.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/chat-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/package.json",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/channels/telegram/adapter.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/channels/whatsapp/adapter.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/context.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/crewOrchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/executionGateway.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/nativeRuntime.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/orchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/runStore.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/scheduler.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/ws/wsServer.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/tests/runtime.test.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/tests/security.test.ts",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/BENCHMARK.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/COMPATIBILITY.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/ROADMAP.md",
+      "change": "modified"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "change": "modified"
+    },
+    {
+      "path": "tools/harness-db.ps1",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/observatory-view.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/observatory.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/stream.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/017_observatory.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/ws/authenticated.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/benchmark.mjs",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/observatory.mjs",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/FINAL_REPORT.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/benchmark-first.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/benchmark.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/observatory-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/observatory-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M6.md",
+      "change": "added"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "must",
+      "statement": "Preserve Native and WS contracts"
+    }
+  ],
+  "test_results": [
+    {
+      "name": "PostgreSQL 11/11",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "pnpm frozen offline install, test and build",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "TypeScript",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Edge WS 390 and 1440",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "benchmark 390 samples",
+      "status": "passed",
+      "executed": true
+    }
+  ],
+  "open_issues": [
+    {
+      "id": "R1",
+      "description": "Latency overhead and single-owner access. See docs/harness/reports/M6.md",
+      "severity": "major"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "N1",
+      "action": "Review isolated staging upgrade and ARM before rollout"
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "M6",
+      "description": "dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M6.md"
+        }
+      ]
+    }
+  ]
+}

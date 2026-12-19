@@ -1,3 +1,4 @@
+import { budget, BudgetExceeded } from './observatory.js';
 import { graph, plan, persistReceipt } from './adaptive.js';
 import { randomUUID } from 'node:crypto';
 import { compatible } from './codexAdapter.js';
@@ -351,6 +352,7 @@ async function runMember(
     const toolOutputs: MemberToolOutput[] = [];
 
     const response = await runLive({
+        crewBudget:opts.crewBudget,
         parentCrew: {id:opts.crewId,session:opts.sessionKey},
         approver: opts.approver,
         signal: opts.signal,
@@ -502,7 +504,7 @@ function extractJsonObject(raw: string) {
     throw new Error('Supervisor did not return valid JSON');
 }
 
-async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], userMessage: string, signal?: AbortSignal): Promise<{ steps: NormalizedSupervisorStep[] }> {
+async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], userMessage: string, signal?: AbortSignal, shared?:{remaining:number}): Promise<{ steps: NormalizedSupervisorStep[] }> {
     const { client, modelName } = await resolveCrewModelConfig(crew);
     const memberList = members.map((member) => ({
         liveId: member.id,
@@ -511,7 +513,7 @@ async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], u
         skills: member.skills || [],
     }));
 
-    const completion = await client.chat.completions.create({
+    const request = {
         model: modelName,
         messages: [
             {
@@ -542,7 +544,9 @@ async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], u
                 })
             }
         ]
-    }, { signal });
+    } satisfies OpenAI.Chat.ChatCompletionCreateParamsNonStreaming;
+    if (shared && (shared.remaining -= Buffer.byteLength(JSON.stringify(request))+4096)<0) throw new BudgetExceeded();
+    const completion = await client.chat.completions.create(request,{signal,maxRetries:0});
 
     const raw = completion.choices[0]?.message?.content || '';
     const parsed = JSON.parse(extractJsonObject(raw)) as SupervisorPlan;
@@ -575,8 +579,9 @@ async function runSupervisor(crew: CrewRecord, members: LiveCandidate[], opts: R
     let plan: { steps: NormalizedSupervisorStep[] };
     try {
         plan = await lanes.enqueue('plan:' + opts.sessionKey,
-            () => buildSupervisorPlan(crew, members, opts.userMessage, opts.signal), opts.signal);
+            () => buildSupervisorPlan(crew, members, opts.userMessage, opts.signal, opts.crewBudget), opts.signal);
     } catch (err: any) {
+        if (err instanceof BudgetExceeded || opts.signal?.aborted) throw err;
         logger.warn(`Crew supervisor planning failed for ${crew.id}: ${err.message}. Falling back to router_only.`);
         return runRouterOnly(crew, members, opts, crewRunId);
     }
@@ -687,6 +692,7 @@ async function executeCrew(opts: RunCrewOptions): Promise<string> {
         const history = await getCrewHistory(opts.crewId, opts.sessionKey).catch(() => []);
         const contextualOpts: RunCrewOptions = {
             ...opts,
+            crewBudget:{remaining:budget('crew',opts.crewId)},
             userMessage: buildCrewContextualUserMessage(history, baseUserMessage),
         };
 
@@ -709,7 +715,7 @@ async function executeCrew(opts: RunCrewOptions): Promise<string> {
                 const result = await graph(plan(ids),async (member,inputs,signal)=>{
                     let run='';
                     const text = await runLive({
-                        liveId:member,signal,delegation,causeId:opts.causeId,
+                        liveId:member,signal,delegation,crewBudget:contextualOpts.crewBudget,causeId:opts.causeId,
                         parentCrew:{id:opts.crewId,session:opts.sessionKey},
                         sessionKey:opts.sessionKey+':run-'+randomUUID(),
                         userMessage:inputs.length ? JSON.stringify({task:contextualOpts.userMessage,

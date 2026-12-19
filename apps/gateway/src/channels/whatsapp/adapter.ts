@@ -1,3 +1,4 @@
+import { authenticated } from '../../ws/authenticated.js';
 // Copyright (c) 2026 Flavio Cerato
 import {
     makeWASocket,
@@ -313,7 +314,7 @@ async function connectWhatsApp() {
             try {
                 attachments = await collectWhatsAppAttachments(msg, senderJid);
             } catch (e: any) {
-                logger.error(`WhatsApp attachment download failed from ${senderJid}: ${e.message}`);
+                logger.error('whatsapp channel event');
                 await liveSock.sendMessage(senderJid, { text: `❌ Errore nel download dell'allegato: ${e.message}` }).catch(() => {});
                 continue;
             }
@@ -321,14 +322,14 @@ async function connectWhatsApp() {
             const userMessage = buildWhatsAppUserMessage(text, attachments);
             if (!userMessage) continue;
 
-            logger.info(`WhatsApp message from ${senderJid}${isGroup ? ' (gruppo)' : ''}: ${userMessage.substring(0, 80)}`);
+            logger.info('whatsapp channel event');
 
             // Whitelist check (solo per chat private)
             if (!isGroup) {
                 const whitelist = await loadWhitelist();
                 if (!isAllowed(senderJid, whitelist)) {
                     // Ignora silenziosamente — nessuna risposta ai numeri non autorizzati
-                    logger.warn(`WhatsApp: messaggio ignorato da ${senderJid} (non in whitelist)`);
+                    logger.warn('whatsapp channel event');
                     continue;
                 }
             }
@@ -337,13 +338,13 @@ async function connectWhatsApp() {
             const routed = await routeTargetForIncomingMessage('whatsapp', userMessage);
             if (!routed) {
                 // Risponde solo se il mittente è whitelisted (o whitelist vuota)
-                logger.warn(`WhatsApp: nessun Live configurato per messaggio da ${senderJid}`);
+                logger.warn('whatsapp channel event');
                 continue;
             }
 
             const finalUserMessage = routed.cleanedMessage;
             const targetLabel = `${routed.kind} ${routed.id}`;
-            logger.info(`WhatsApp routing selected ${targetLabel} for ${senderJid} (reason: ${routed.reason})`);
+            logger.info('whatsapp channel event');
             const sessionKey = `whatsapp:${routed.kind}:${routed.id}:${senderJid}`;
 
             // Typing indicator
@@ -433,6 +434,6 @@ function broadcast(event: string, payload: any) {
     if (!wssRef) return;
     const frame = JSON.stringify({ type: 'event', event, payload });
     wssRef.clients.forEach((client: any) => {
-        if (client.readyState === 1) client.send(frame);
+        if (authenticated.has(client) && client.readyState === 1) client.send(frame);
     });
 }

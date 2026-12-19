@@ -1,3 +1,4 @@
+import { query } from '../storage/pg/pool.js';
 import { randomUUID } from 'node:crypto';
 import type { ToolContext, ToolDefinition } from './toolRegistry.js';
 import type { Control } from './nativeRuntime.js';
@@ -87,6 +88,7 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
             !await consume(nonce,approver,bind(current))) return blocked;
     }
     control.signal.throwIfAborted();
+    await control.recordTool?.(invocation,tool.name);
     await control.checkpoint('dispatch',invocation);
     const result = await tool.handler(ctx,args);
     await control.checkpoint('returned',invocation);

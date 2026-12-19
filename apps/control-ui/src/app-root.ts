@@ -1,3 +1,4 @@
+import './views/observatory-view.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
@@ -20,6 +21,17 @@ export class AppRoot extends LitElement {
   @state() private connError = '';
   @state() private tokenInput = '';
   private ws!: WsClient;
+
+  @state() private approvals: Array<{nonce:string,scope:string,tool:string,fingerprint:string}> = [];
+  @state() private decisionError = '';
+
+  private async decide(nonce:string,scope:string,approve:boolean) {
+    try {
+      const result = await this.ws.request('approval.decide',{nonce,scope,approve});
+      this.decisionError = result.accepted ? '' : 'Request expired or unavailable';
+      this.approvals = this.approvals.filter(item=>item.nonce!==nonce);
+    } catch { this.decisionError = 'Unable to confirm. Check connection.'; }
+  }
 
   static styles = [iconStyles, css`
     :host { display: flex; flex-direction: column; height: 100vh; background: #0d0d17; color: #eee; font-family: 'Inter', system-ui, sans-serif; }
@@ -55,7 +67,11 @@ export class AppRoot extends LitElement {
     .btn-connect:disabled { opacity: 0.5; cursor: default; }
     .err { color: #f87171; font-size: 0.82rem; text-align: center; }
 
+    section[role=group] { padding:12px 20px; background:#262342; display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+    section[role=group] button { padding:10px 18px; color:white; background:#514399; border:1px solid #bcadff; border-radius:8px; cursor:pointer; }
     nav {
+      overflow-x: auto;
+      flex-shrink: 0;
       background: #13132a;
       padding: 0 1.5rem;
       display: flex;
@@ -65,21 +81,23 @@ export class AppRoot extends LitElement {
       min-height: 56px;
     }
     .logo { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #6366f1; margin-right: 1.5rem; font-size: 1.1rem; }
-    .logo img { height: 100px; width: auto; object-fit: contain; }
+    .logo img { height: 44px; width: auto; object-fit: contain; }
     nav button {
+      min-height:44px;
+      flex-shrink:0;
       display: inline-flex;
       align-items: center;
       gap: 0.45rem;
       background: transparent;
       border: none;
-      color: #888;
+      color: #acafc9;
       cursor: pointer;
       font-size: 0.9rem;
       padding: 0.4rem 0.85rem;
       border-radius: 6px;
     }
     nav button:hover { color: #fff; background: #1e1e3a; }
-    nav button.active { color: #6366f1; background: #1a1a4a; font-weight: 600; }
+    nav button.active { color: #b7adff; background: #1a1a4a; font-weight: 600; }
     .spacer { flex: 1; }
     .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #34d399; }
     main { flex: 1; overflow: auto; padding: 1.5rem; }
@@ -109,6 +127,10 @@ export class AppRoot extends LitElement {
     try {
       await this.ws.connect(sanitizedToken, 'Browser UI');
       localStorage.setItem(TOKEN_KEY, sanitizedToken);
+      this.ws.on('approval.request', (notice:any) => {
+        this.approvals = [...this.approvals, notice];
+        setTimeout(()=>{ this.approvals = this.approvals.filter(a=>a !== notice); },120000);
+      });
       this.connected = true;
     } catch (e: any) {
       const msg = typeof e === 'string' ? e : 'Connection failed. Check token/network.';
@@ -157,6 +179,7 @@ export class AppRoot extends LitElement {
       { id: 'crews',      label: 'Crews',      icon: iconGroup },
       { id: 'skills',     label: 'Skills',     icon: iconBuild },
       { id: 'connectors', label: 'Connectors', icon: iconHub },
+      { id: 'observatory',label: 'Observatory',icon: iconBolt },
       { id: 'settings',   label: 'Settings',   icon: iconSettings },
     ];
     return html`
@@ -170,12 +193,20 @@ export class AppRoot extends LitElement {
         <div class="spacer"></div>
         <div class="conn-dot" title="Connected"></div>
       </nav>
+      ${this.approvals.map(a=>html`
+        <section role="group" aria-label="Tool approval">
+          <strong>Allow ${a.tool} once?</strong> Request ${a.fingerprint}
+          <button @click=${()=>this.decide(a.nonce,a.scope,false)}>Deny</button>
+          <button @click=${()=>this.decide(a.nonce,a.scope,true)}>Approve</button>
+        </section>`)}
+      <span role="alert">${this.decisionError}</span>
       <main>${this.renderView()}</main>
     `;
   }
 
   renderView() {
       switch (this.currentView) {
+        case 'observatory': return html`<observatory-view .ws=${this.ws}></observatory-view>`;
         case 'chat': return html`<chat-view       .ws=${this.ws}></chat-view>`;
         case 'lives': return html`<lives-view      .ws=${this.ws}></lives-view>`;
         case 'crews': return html`<crews-view      .ws=${this.ws}></crews-view>`;

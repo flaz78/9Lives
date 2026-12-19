@@ -40,12 +40,12 @@ export async function checkpoint(id: string, phase: Phase, invocation?: string) 
     if (!result.rowCount) throw Error('Run fenced');
 }
 
-export async function finish(id: string, state: 'completed'|'failed'|'cancelled') {
+export async function finish(id: string, state: 'completed'|'failed'|'cancelled',failure?:'budget'|'execution'|'aborted') {
     const result = await query(`UPDATE harness_runs SET ${advance},
-        state=CASE WHEN phase='dispatch' THEN 'paused' ELSE $2 END,
-        phase=CASE WHEN phase='dispatch' THEN 'ambiguous' ELSE phase END
+        failures=$3, state=CASE WHEN phase='dispatch' OR (phase='returned' AND $2='failed') THEN 'paused' ELSE $2 END,
+        phase=CASE WHEN phase='dispatch' OR (phase='returned' AND $2='failed') THEN 'ambiguous' ELSE phase END
         WHERE id=$1 AND state IN ('queued','running') AND lease_until>now()
-        RETURNING state`, [id,state]);
+        RETURNING state`, [id,state,failure]);
     return result.rows[0]?.state;
 }
 
@@ -89,4 +89,8 @@ export async function scheduled(job: string, instant: Date, execute: (id:string,
         clearInterval(timer);
         await query("UPDATE harness_occurrences SET state=$2 WHERE id=$1 AND state='active'", [id,status]);
     }
+}
+
+export async function recordTool(id:string,invocation:string,name:string) {
+    await query('INSERT INTO harness_tools(invocation,run_id,tool) VALUES($1,$2,$3)',[invocation,id,name]);
 }

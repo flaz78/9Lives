@@ -1,3 +1,4 @@
+import { BudgetExceeded } from './observatory.js';
 import { randomUUID } from 'node:crypto';
 import { lanes } from './lanes.js';
 import * as store from './runStore.js';
@@ -16,6 +17,7 @@ type Request = {
 };
 export type Control = {
     runId: string;
+    recordTool?: (invocation:string,name:string)=>Promise<void>;
     signal: AbortSignal;
     checkpoint: (phase: store.Phase, invocation?: string) => Promise<void>;
 };
@@ -66,16 +68,18 @@ export function nativeRuntime<T extends Request>(execute:(request:T, control:Con
                     signal.throwIfAborted();
                 };
                 await checkpoint('model');
-                const text = await execute(input,{signal,checkpoint,runId:id});
+                const text = await execute(input,{signal,checkpoint,runId:id,recordTool:(invocation,name)=>store.recordTool(id,invocation,name)});
                 signal.throwIfAborted();
                 active.delete(id);
                 if (await store.finish(id,'completed') !== 'completed') throw Error('Run fenced');
                 return {id,status:'completed',text};
             },signal);
-        } catch {
+        } catch (error) {
             active.delete(id);
             const status = signal.aborted ? 'cancelled' : 'failed';
-            const actual = await store.finish(id,status);
+            // If persistence fails, never let a router retry a possibly dispatched operation.
+            const actual = await store.finish(id,status,error instanceof BudgetExceeded ? 'budget' : signal.aborted ? 'aborted' : 'execution')
+                .catch(()=>undefined);
             if (actual !== status) return {id,status:'paused',code:'reconcile'};
             return status === 'cancelled' ? {id,status,code:'aborted'} : {id,status,code:'execution'};
         } finally {

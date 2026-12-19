@@ -32,10 +32,29 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     process.env.OPENAI_API_KEY='fixture';
     process.env.SKILLS_DIR='../../workspace/skills';
     process.env.BOOTSTRAP_DIR='../../workspace/bootstrap';
+    let interrupted=false;
+    let fault='';
     const server = createServer((req,res)=>{
         let body='';
         req.on('data',chunk=>{body+=chunk;});
         req.on('end',()=>{
+        if (fault==='timeout') return;
+        if (fault==='invalid') {
+            res.setHeader('content-type','application/json');
+            res.end(JSON.stringify({choices:[{message:{role:'assistant',content:null,
+                tool_calls:[{id:'bad',type:'function',function:{name:'chat__clearMemory',arguments:'{'}}]}}]}));
+            return;
+        }
+        if (JSON.parse(body).stream) {
+            res.setHeader('content-type','text/event-stream');
+            for (const text of ['fixture-','answer']) {
+                res.write('data: '+JSON.stringify({choices:[{index:0,delta:{content:text},finish_reason:null}]})+'\n\n');
+            }
+            if (!interrupted) res.write('data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'stop'}],
+                usage:{total_tokens:12}})+'\n\n');
+            res.end('data: [DONE]\n\n');
+            return;
+        }
         res.setHeader('content-type','application/json');
         res.end(JSON.stringify({choices:[{message:{role:'assistant',content:body.includes('You are a crew supervisor') ?
             JSON.stringify({steps:[{liveId:'fixture',task:'draft',kind:'draft'}]}) : 'fixture-answer'}}]}));
@@ -190,6 +209,32 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     await assert.rejects(runCrew({crewId:'team',sessionKey:'rejected',userMessage:'fixture'}),/Incompatible/);
     await query("DELETE FROM crew_chat_history WHERE crew_id='team'");
     assert.equal((await query("SELECT id FROM chat_history WHERE parent_crew='team'")).rowCount,0);
+    const {observe}=await import('../src/runtime/observatory.js');
+    const deltas:string[]=[];
+    process.env.STREAM_PROVIDERS='openai';
+    const streamed={...request,sessionKey:'stream',onDelta:(delta:string)=>deltas.push(delta)};
+    assert.equal(await runLive(streamed),'fixture-answer');
+    assert.deepEqual(deltas,['fixture-','answer']);
+    assert.equal((await observe() as any[]).find(row=>row.id===run).measured_tokens,12);
+    interrupted=true;
+    await assert.rejects(runLive(streamed));
+    assert.equal((await store.replay(run,ticket)).at(-1).state,'failed');
+    delete process.env.STREAM_PROVIDERS;
+    process.env.RUN_BUDGETS=JSON.stringify({live:{fixture:1}});
+    await assert.rejects(runLive(request));
+    assert.equal((await observe() as any[]).find(row=>row.id===run).failures,'budget');
+    delete process.env.RUN_BUDGETS;
+    fault='invalid';
+    await assert.rejects(runLive(request));
+    assert.equal((await query('SELECT invocation FROM harness_tools WHERE run_id=$1',[run])).rowCount,0);
+    fault='timeout';
+    await assert.rejects(runLive({...request,timeoutMs:400}));
+    assert.equal((await store.replay(run,ticket)).at(-1).state,'cancelled');
+    fault='';
+    assert(!JSON.stringify(await observe()).includes('canary'));
+    assert(!JSON.stringify(await observe(run)).includes(ticket));
+    const broken = nativeRuntime(async()=>{ await query('SELECT 1/0');return 'unexpected'; });
+    assert.equal((await broken.start({sessionKey:'db'})).status,'failed');
     let effects = 0;
     const fire = () => store.scheduled('fixture',new Date(0),async()=>{effects++;});
     await Promise.all([fire(),fire()]);

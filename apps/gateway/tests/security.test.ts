@@ -29,3 +29,15 @@ test('reject mixed DNS, private addresses and cross-origin redirects',async()=>{
     assert.throws(()=>sameOriginRedirect('https://fixture.test','//127.0.0.1'));
     assert.equal(sameOriginRedirect('https://fixture.test','/ok'),'https://fixture.test/ok');
 });
+
+test('streamed calls reassemble arguments and reject truncation before dispatch',async()=>{
+    const {streamed}=await import('../src/runtime/stream.js');
+    async function* chunks(finish:boolean):AsyncGenerator<any> {
+        yield {choices:[{index:0,delta:{tool_calls:[{index:0,id:'a',function:{name:'job__list',arguments:'{'}}]}}]};
+        yield {choices:[{index:0,delta:{tool_calls:[{index:0,function:{arguments:'}'}}]},
+            finish_reason:finish?'tool_calls':null}]};
+    }
+    const result=await streamed(chunks(true));
+    assert.deepEqual(JSON.parse(result.message.tool_calls![0].function.arguments),{});
+    await assert.rejects(streamed(chunks(false)),/Incomplete/);
+});
