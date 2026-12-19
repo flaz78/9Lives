@@ -51,11 +51,11 @@ export async function checkpoint(id: string, phase: Phase, invocation?: string) 
 // turn or an unknown action must still require manual reconciliation.
 const researchOnly = `(EXISTS (SELECT 1 FROM harness_tools t
     WHERE t.run_id=harness_runs.id AND t.invocation=harness_runs.invocation
-      AND t.tool IN ('searxng.search','browser.extractText'))
+      AND t.tool IN ('searxng.search','browser.extractText','reddit.search','browser.offlineRead'))
     AND NOT EXISTS (SELECT 1 FROM harness_events e
       LEFT JOIN harness_tools t ON t.run_id=e.run_id AND t.invocation=e.invocation
       WHERE e.run_id=harness_runs.id AND e.phase='dispatch'
-        AND (t.tool IS NULL OR t.tool NOT IN ('searxng.search','browser.extractText'))))`;
+        AND (t.tool IS NULL OR t.tool NOT IN ('searxng.search','browser.extractText','reddit.search','browser.offlineRead'))))`;
 
 export async function finish(id: string, state: 'completed'|'failed'|'cancelled',failure?:'budget'|'execution'|'aborted') {
     const result = await query(`UPDATE harness_runs SET ${advance},

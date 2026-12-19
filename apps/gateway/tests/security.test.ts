@@ -68,6 +68,19 @@ test('SearXNG is scoped to the compose service, bounded and supervised',()=>{
     assert.equal(evaluate(browser,{url:'http://example.org/'},ctx,policy,true),'deny');
     assert.equal(evaluate({...tool,name:'chat.clearMemory',sideEffecting:true},{query:'test'},ctx,policy,true),'ask');
     assert.equal(evaluate({...tool,name:'browser.navigate'},{query:'test'},ctx,policy,true),'isolation');
+    const reddit={...tool,name:'reddit.search'};
+    assert.equal(evaluate(reddit,{query:'test'},ctx,policy),'ask');
+    assert.equal(evaluate(reddit,{query:'test'},ctx,policy,true),'allow');
+    assert.equal(evaluate(reddit,{query:'test'},ctx,{...policy,assigned:false},true),'deny');
+    const old=process.env.OFFLINE_WEB_READER;
+    try {
+        process.env.OFFLINE_WEB_READER='1';
+        const nav={...browser,name:'browser.navigate',sideEffecting:true};
+        assert.equal(evaluate(nav,{url:'https://example.org/'},ctx,policy,true),'allow');
+        assert.equal(evaluate(nav,{url:'http://example.org/'},ctx,policy,true),'deny');
+        assert.equal(evaluate(nav,{url:'https://example.org/'},ctx,policy),'ask');
+        assert.equal(evaluate({...nav,name:'browser.screenshot'},{url:'https://example.org/'},ctx,policy,true),'isolation');
+    } finally {if(old===undefined)delete process.env.OFFLINE_WEB_READER;else process.env.OFFLINE_WEB_READER=old;}
     for (const n of [1,5,10]) assert.equal(check({query:'test',max_results:n}),'ask');
     for (const n of [0,11,1.5,'3',null]) assert.equal(check({query:'test',max_results:n}),'deny');
     assert.equal(check({query:'   '}),'deny');

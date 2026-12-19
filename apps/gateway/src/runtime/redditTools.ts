@@ -31,7 +31,8 @@ toolRegistry.register({
         const url = `https://www.reddit.com/search.json?q=${encodedQuery}&sort=${sort}&limit=${limit}`;
 
         try {
-            const { html, finalUrl } = await fetchHtml(url,5,ctx.signal);
+            const { html, finalUrl, statusCode } = await fetchHtml(url,5,ctx.signal);
+            if(statusCode>=400) return {error:'Reddit HTTP '+statusCode,statusCode};
 
             let data;
             try {

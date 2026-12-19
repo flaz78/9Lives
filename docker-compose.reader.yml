@@ -1,0 +1,27 @@
+# Use a private, empty directory owned by uid 1000 for READER_DIR.
+services:
+  gateway:
+    environment:
+      OFFLINE_WEB_READER: "1"
+      PLAYWRIGHT_ENABLED: "true"
+    volumes:
+      - ${READER_DIR:?Set READER_DIR}:/reader:ro
+  web-reader:
+    image: ${READER_IMAGE:?Set READER_IMAGE to the built gateway image}
+    entrypoint: ["node", "/app/apps/gateway/dist/runtime/offlineReader.js"]
+    user: "1000:1000"
+    network_mode: none
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      HOME: /tmp
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=128m,mode=1777
+    volumes:
+      - ${READER_DIR:?Set READER_DIR}:/reader:rw

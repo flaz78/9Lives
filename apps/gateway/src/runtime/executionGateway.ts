@@ -1,3 +1,4 @@
+import {offlineReader,renderPage,webReads} from './webReader.js';
 import { query } from '../storage/pg/pool.js';
 import { randomUUID } from 'node:crypto';
 import type { ToolContext, ToolDefinition } from './toolRegistry.js';
@@ -41,9 +42,12 @@ export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Sna
     const {name} = tool;
     if (!policy.assigned || !valid(tool.inputSchema,args)) return 'deny';
     if (name === 'searxng.search' && (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 1024)) return 'deny';
+    if(name==='reddit.search' && (typeof args.query!=='string' || !args.query.trim() || args.query.length>900 ||
+        (args.limit!==undefined && (!Number.isSafeInteger(args.limit)||args.limit<1||args.limit>25)))) return 'deny';
+    const reader=offlineReader(name);
     const storage = ['filesystem.list','filesystem.saveFile','filesystem.deleteFile','filesystem.renameFile'].includes(name);
-    if (!local.has(name) && !remote.has(name) && !(storage && process.env.STORAGE_WORKER === '1')) return 'isolation';
-    if (name === 'browser.extractText') {
+    if (!reader && !local.has(name) && !remote.has(name) && !(storage && process.env.STORAGE_WORKER === '1')) return 'isolation';
+    if (reader || name === 'browser.extractText') {
         try {
             const url = new URL(args.url);
             if (url.protocol !== 'https:' || url.username || url.password || url.port) return 'deny';
@@ -67,11 +71,11 @@ export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Sna
         const url=name==='searxng.search'?'http://searxng:8080/search':'https://'+host+'/';
         if (!new GuardrailEnforcer(policy.guard).checkToolCall(name,{url}).allowed) return 'deny';
     }
-    const sensitive = tool.sideEffecting || remote.has(name);
+    const sensitive = reader || tool.sideEffecting || remote.has(name);
     if (!['read-only','supervised','autonomous'].includes(policy.profile)) return 'deny';
     if (policy.profile === 'read-only' && sensitive) return 'deny';
-    if (autoResearch && policy.profile==='supervised' && !tool.sideEffecting && !check.requiresConfirmation &&
-        (name==='searxng.search' || name==='browser.extractText')) return 'allow';
+    if (autoResearch && policy.profile==='supervised' && !check.requiresConfirmation &&
+        (reader || (!tool.sideEffecting && webReads.has(name)))) return 'allow';
     if (check.requiresConfirmation || sensitive &&
         !(policy.profile === 'autonomous' && policy.grants.includes(name))) return 'ask';
     return 'allow';
@@ -82,7 +86,7 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
     const blocked = {error:'Action denied',guardrail_blocked:true};
     const before = await load();
     let mode = evaluate(tool,args,ctx,before);
-    if (mode==='ask' && (tool.name==='searxng.search'||tool.name==='browser.extractText') &&
+    if (mode==='ask' && (webReads.has(tool.name)||offlineReader(tool.name)) &&
         await approver?.autoResearch?.()) mode=evaluate(tool,args,ctx,before,true);
     if (mode === 'isolation') return {error:'Isolated worker required',guardrail_blocked:true};
     if (mode === 'deny') return blocked;
@@ -101,14 +105,13 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
             !await consume(nonce,approver,bind(current))) return blocked;
     }
     control.signal.throwIfAborted();
-    await control.recordTool?.(invocation,tool.name);
+    await control.recordTool?.(invocation,offlineReader(tool.name)?'browser.offlineRead':tool.name);
     await control.checkpoint('dispatch',invocation);
     let result;
     try {
-        result = await tool.handler(ctx,args);
+        result = offlineReader(tool.name) ? await renderPage(args.url,control.signal) : await tool.handler(ctx,args);
     } catch (error) {
-        if (control.signal.aborted || tool.sideEffecting !== false ||
-            !['searxng.search','browser.extractText'].includes(tool.name)) throw error;
+        if (control.signal.aborted || (!offlineReader(tool.name) && (tool.sideEffecting !== false || !webReads.has(tool.name)))) throw error;
         result = {error:'Web read failed. Use other available evidence or report the missing information.'};
     }
     await control.checkpoint('returned',invocation);
