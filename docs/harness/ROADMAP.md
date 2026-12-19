@@ -1,5 +1,5 @@
 # Dependency order
-M0 baseline → M1 Native persistence and recovery → M2 execution controls → M3 scoped memory → M4 optional adapter → M5 MCP and Crew → M6 Observatory and regression. M7 enabled by subsequent user request. Exact criteria in task.json. Status in docs/handoff. A failed gate blocks successors.
+M0 baseline → M1 Native persistence and recovery → M2 execution controls → M3 scoped memory → M4 optional adapter → M5 MCP and Crew → M6 Observatory and regression. M7 enabled by subsequent user request. Exact criteria in task.json. See [verification reports](reports/). A failed gate blocks successors.
 
 | Stage | Commit | Gate |
 |---|---|---|
@@ -9,7 +9,7 @@ M0 baseline → M1 Native persistence and recovery → M2 execution controls →
 | M3 | 831e817 | met on scoped and long history fixtures |
 | M4 | ccc29ef | met on isolated CLI with synthetic model, IPC mock |
 | M5 | 516abf8 | met on scoped MCP and Crew tests |
-| M6 | see final handoff | met on local integration, limitations documented |
-| M7 | see M7 handoff | implemented and tested locally, hardware and external services outstanding |
+| M6 | 5daaa4b | met on local integration, limitations documented |
+| M7 | 2236cb7 | implemented and tested locally, hardware and external services outstanding |
 
 M0 status is historical. The initial frozen install failed, fixed and rechecked in M6.

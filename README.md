@@ -2,9 +2,9 @@
   <img src="assets/Top_9Lives.png" alt="9Lives Top" width="600"/>
 </p>
 
-# 9Lives
+# 9Lives V2
 
-**M7.4** · [Observatory](#observatory) · [Quick start](#quick-start) · [Upgrading](#upgrading-an-existing-installation) · [Compatibility](docs/harness/COMPATIBILITY.md)
+[Observatory](#observatory) · [Quick start](#quick-start) · [Upgrading](#upgrading-an-existing-installation) · [Compatibility](docs/harness/COMPATIBILITY.md)
 
 🚀 **Personal AI agents, under your control.**
 
@@ -21,7 +21,7 @@ Create **Lives (agents)**, give them **Skills (tools)**, and orchestrate them wi
 
 ---
 
-## What's new in M7.4
+## What's new in V2
 
 Choose a connection and model for each Live. 9Lives handles the execution loop, approvals and run history. The same interface works across providers. Existing isolated profiles retain their restrictions. Raspberry Pi users can run the standard workflow without installing a separate CLI.
 
@@ -106,10 +106,10 @@ to enter an ID that the provider does not list. **Model default** omits the
 reasoning parameter. Changing the model or connection resets the effort.
 Existing Lives keep their provider defaults until you save a choice.
 
-For Strata, enter `qwen4-35b-a3b-balanced`. The available levels are Off, Low,
-High and Extra high. The gateway sends `reasoning_effort` with each request.
-The server must support that setting. The gateway applies migration
-`011_live_reasoning.sql` at startup.
+For local models, connect the gateway to a compatible inference server.
+Select a model from its catalog or enter the exact model ID exposed by the
+server. Leave **Model default** selected unless the model and server both
+support the requested reasoning effort.
 
 ### Upgrading an existing installation
 
@@ -124,7 +124,7 @@ docker compose ps
 curl --retry 10 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:3000/healthz
 ```
 
-Verify your Lives, scheduled jobs and connectors after startup. The health endpoint reports the internal package version. Use the Git tag to identify milestone M7.4.
+Verify your Lives, scheduled jobs and connectors after startup. The health endpoint reports the internal package version. Use the Git tag to identify release V2.
 
 ## Skills
 
@@ -227,7 +227,6 @@ Explore the full technical documentation:
 
 - 📖 [Technical Guide](docs/technical_guide.MD) — complete overview of architecture, concepts, and setup
   
-- [M7.4 engineering handoff](docs/handoff/9LIVES_HARNESS_M7_4.json)
 - [Runtime compatibility](docs/harness/COMPATIBILITY.md)
 - [M7 UI and test report](docs/harness/reports/M7.md)
 

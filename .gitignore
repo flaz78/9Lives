@@ -57,3 +57,9 @@ workspace/lives/
 /searxng/settings.yml
 __pycache__/
 *.py[cod]
+
+# Local ACP handoff files
+/docs/handoff/
+**/[Hh][Aa][Nn][Dd][Oo][Ff][Ff]/
+*[Hh][Aa][Nn][Dd][Oo][Ff][Ff]*.json
+*[Hh][Aa][Nn][Dd][Oo][Ff][Ff]*.md
