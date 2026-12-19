@@ -164,6 +164,36 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             ok(ws,req.id,req.method==='system.read'?await sampleSystem():await dashboard(req.params?.calendar===true));
             break;
         }
+        case 'observatory.manage': {
+            if (!principals.has(ws)) { err(ws,req.id,'DENIED','Private token required'); break; }
+            const {id,action,original} = req.params ?? {};
+            if (typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id)) {
+                err(ws,req.id,'INVALID_PARAMS','Invalid run'); break;
+            }
+            if (action==='resume' || action==='retry') {
+                const {liveId,message,sessionKey,replayTicket}=original ?? {};
+                if (![liveId,message,sessionKey,replayTicket].every(v=>typeof v==='string' && v.length) ||
+                    /^(telegram|whatsapp|cron):|:run-/i.test(sessionKey)) {
+                    err(ws,req.id,'INVALID_PARAMS','Missing web request'); break;
+                }
+                const {native}=await import('../runtime/orchestrator.js');
+                let started=false;
+                void native.resume(id,replayTicket,{
+                    liveId,sessionKey,userMessage:message,retryOriginal:action==='retry',
+                    approver:webApprover(ws,sessionKey),
+                    onRun:next=>{
+                        started=true;
+                        ok(ws,req.id,{accepted:true,next});
+                    }
+                }).then(result=>send(ws,{type:'event',event:result.status==='completed'?'chat.final':'chat.error',
+                    payload:result.status==='completed'?{sessionKey,text:result.text}:{sessionKey,message:result.status}}))
+                  .catch(()=>{if(!started) ok(ws,req.id,{accepted:false});});
+                break;
+            }
+            const {manageRun}=await import('../runtime/observatory.js');
+            ok(ws,req.id,{accepted:await manageRun(id,action)});
+            break;
+        }
         case 'observatory.read': {
             if (!principals.has(ws)) { err(ws,req.id,'DENIED','Configure a private gateway token'); break; }
             const id = req.params?.id;
@@ -172,7 +202,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 break;
             }
             const {observe} = await import('../runtime/observatory.js');
-            ok(ws,req.id,await observe(id));
+            ok(ws,req.id,await observe(id,req.params?.archived===true));
             break;
         }
         case 'approval.decide': {

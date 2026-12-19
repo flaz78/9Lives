@@ -5,15 +5,22 @@ export const digest = (s: string) => createHash('sha256').update(s).digest('hex'
 const advance = 'seq=seq+1, updated_at=now()';
 const lease = "lease_until=now()+interval '90 seconds'";
 
-export async function createRun(id: string, owner: string, key: string, cause?: string, fingerprint?: string, previous?: string) {
+export async function createRun(id: string, owner: string, key: string, cause?: string, fingerprint?: string, previous?: string, retry=false) {
     if (previous) {
-        const resumed = await query(`INSERT INTO harness_runs
-            (id,owner_hash,session_hash,turn_id,correlation_id,cause_id,request_hash,resumed_from)
-            SELECT $1,owner_hash,session_hash,$2,correlation_id,id,request_hash,id
-            FROM harness_runs WHERE id=$3 AND owner_hash=$4 AND session_hash=$5 AND request_hash=$6
-            AND state='paused' AND updated_at>now()-interval '30 days' AND phase='interrupted' AND invocation IS NULL
+        const resumed = await query(`WITH claimed AS (
+            UPDATE harness_runs SET successor=$1
+            WHERE id=$3 AND owner_hash=$4 AND session_hash=$5 AND request_hash=$6
+            AND NOT archived AND successor IS NULL AND runtime_engine='native' AND crew_ref IS NULL
+            AND updated_at>now()-interval '30 days' AND invocation IS NULL
+            AND ((state='paused' AND phase='interrupted') OR ($7 AND state='failed' AND phase IN ('model','new')))
             AND (cause_id IS NULL OR resumed_from IS NOT NULL)
-            ON CONFLICT DO NOTHING`,[id,randomUUID(),previous,digest(owner),digest(key),fingerprint]);
+            AND NOT EXISTS (SELECT FROM harness_tools WHERE run_id=$3)
+            AND NOT EXISTS (SELECT FROM harness_runs WHERE resumed_from=$3)
+            RETURNING *)
+            INSERT INTO harness_runs
+            (id,owner_hash,session_hash,turn_id,correlation_id,cause_id,request_hash,resumed_from)
+            SELECT $1,owner_hash,session_hash,$2,CASE WHEN $7 THEN $1 ELSE correlation_id END,id,request_hash,id
+            FROM claimed`,[id,randomUUID(),previous,digest(owner),digest(key),fingerprint,retry]);
         if (!resumed.rowCount) throw Error('Run cannot resume');
         return;
     }
@@ -55,7 +62,7 @@ export async function recover() {
         phase=CASE WHEN phase IN ('dispatch','returned') THEN 'ambiguous' ELSE 'interrupted' END
         WHERE state IN ('queued','running') AND lease_until<=now()`);
     await query("UPDATE harness_occurrences SET state='ambiguous' WHERE state='active' AND lease_until<=now()");
-    await query("DELETE FROM harness_runs WHERE state IN ('failed','completed','cancelled') AND updated_at < now()-interval '30 days'");
+    await query("DELETE FROM harness_runs WHERE NOT archived AND state IN ('failed','completed','cancelled') AND updated_at < now()-interval '30 days'");
 }
 
 export function heartbeat(id: string, abort: AbortController, job = false) {

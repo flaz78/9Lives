@@ -3,6 +3,12 @@ import { newUuid } from './newUuid.js';
 import type { Frame } from '@9lives/shared';
 
 export class WsClient {
+    // Never persist prompts or replay tickets across page reloads.
+    readonly originals = new Map<string,{liveId:string,message:string,sessionKey:string,replayTicket:string}>();
+    remember(id:string,original:NonNullable<ReturnType<typeof this.originals.get>>) {
+        this.originals.set(id,original);
+        if(this.originals.size>100) this.originals.delete(this.originals.keys().next().value!);
+    }
     private ws: WebSocket | null = null;
     private pendingRequests = new Map<string, { resolve: (v: any) => void; reject: (e: any) => void }>();
     private eventListeners = new Map<string, Set<(data: any) => void>>();
@@ -79,6 +85,14 @@ export class WsClient {
         }
 
         if (frame.type === 'event') {
+            if(frame.event==='run.started'){
+                const {requestId,id}=frame.payload as any;
+                const original=this.originals.get(requestId);
+                if(original){
+                    this.originals.delete(requestId);
+                    this.remember(id,original);
+                }
+            }
             const listeners = this.eventListeners.get(frame.event);
             listeners?.forEach(cb => cb(frame.payload));
         }
@@ -91,6 +105,8 @@ export class WsClient {
                 return;
             }
             const id = requestId ?? newUuid();
+            if(method==='chat.send' && !params.attachments && params.sessionKey && params.replayTicket)
+                this.remember(id,params);
             this.pendingRequests.set(id, { resolve, reject });
             this.ws.send(JSON.stringify({ type: 'req', id, method, params }));
         });

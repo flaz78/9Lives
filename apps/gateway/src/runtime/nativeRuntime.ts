@@ -13,6 +13,7 @@ type Request = {
     timeoutMs?: number;
     causeId?: string;
     replayTicket?: string;
+    retryOriginal?: boolean;
     onRun?: (id: string, ticket: string) => void;
 };
 export type Control = {
@@ -57,7 +58,7 @@ export function nativeRuntime<T extends Request>(execute:(request:T, control:Con
         const fingerprint = input.channelContext == null ? store.digest(JSON.stringify([
             input.liveId,input.userMessage,input.allowedToolNames,input.timeoutMs
         ])) : undefined;
-        await store.createRun(id,ticket,input.sessionKey,input.causeId,fingerprint,previous);
+        await store.createRun(id,ticket,input.sessionKey,input.causeId,fingerprint,previous,input.retryOriginal);
         active.set(id,{ticket,controller});
         const timer = store.heartbeat(id,controller);
         try {

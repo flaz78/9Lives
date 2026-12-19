@@ -608,23 +608,8 @@ export class LivesView extends LitElement {
             ></textarea>
           </div>
 
-          <div class="form-group">
-            <label>Runtime
-              <select .value=${live.runtime_engine ?? 'native'} @change=${(e: Event)=>{
-                live.runtime_engine = (e.target as HTMLSelectElement).value as 'native'|'codex';
-                live.llm_config_id = '';
-                live.reasoning_effort = null;
-                live.model_provider = live.runtime_engine === 'codex' ? 'isolated-responses' : 'openai';
-                this.modelOptions = [];
-                this.customModel = true;
-                this.requestUpdate();
-              }}>
-                <option value="native">Native</option>
-                <option value="codex">Codex · isolated worker required</option>
-              </select>
-            </label>
-          </div>
-          ${live.runtime_engine === 'codex' ? html`<p>Provider: local Responses · text only</p>` : html`
+          <p>9Lives gestisce strumenti, autorizzazioni e verifiche per questo Live.</p>
+          ${live.runtime_engine === 'codex' ? html`<p>Connessione isolata esistente · solo testo. Richiede un worker Linux x64 e Responses locale.</p>` : html`
           <div class="form-group">
             <label>AI Connection (Provider)</label>
             <select @change=${async (e: any) => { live.llm_config_id = e.target.value; await this.loadModelOptions(live.llm_config_id || '', false); }}>

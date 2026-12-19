@@ -31,13 +31,13 @@ export async function measure(id:string,total?:number) {
 }
 
 // Restricted to the authenticated installation owner by WS. No free-form events.
-export async function observe(id?:string) {
-    if (!id) return (await query(`SELECT r.id,r.turn_id,r.runtime_engine,r.provider,r.live_ref,r.crew_ref,
+export async function observe(id?:string, archived=false) {
+    if (!id) return (await query(`SELECT r.id,r.successor,r.turn_id,r.runtime_engine,r.provider,r.live_ref,r.crew_ref,
         r.created_at,r.state,r.phase,r.failures,r.estimated,r.budget,r.measured_tokens,r.requests,
         round(extract(epoch FROM (CASE WHEN r.state IN ('queued','running') THEN now() ELSE r.updated_at END-r.created_at))*1000) AS ms,
         (SELECT count(*)::int FROM harness_tools WHERE run_id=r.id) AS calls,
         (SELECT count(*)::int FROM harness_approvals WHERE run_id=r.id AND status='pending' AND expires_at>now()) AS pending
-        FROM harness_runs r ORDER BY created_at DESC LIMIT 100`)).rows;
+        FROM harness_runs r WHERE archived=$1 ORDER BY created_at DESC LIMIT 100`,[archived])).rows;
     const events = await query(`SELECT e.seq,e.recorded_at,e.phase,e.state,e.invocation,t.tool
         FROM harness_events e LEFT JOIN harness_tools t ON t.invocation=e.invocation AND t.run_id=e.run_id
         WHERE e.run_id=$1 ORDER BY e.seq`,[id]);
@@ -45,4 +45,15 @@ export async function observe(id?:string) {
         FROM harness_approvals WHERE run_id=$1 ORDER BY requested_at`,[id]);
     const artifact = await query('SELECT run_id FROM crew_receipts WHERE run_id=$1',[id]);
     return {events:events.rows,approvals:approvals.rows,receipt:artifact.rows[0]?.run_id ?? null};
+}
+
+export async function manageRun(id:string, action:string) {
+    // An ambiguous external effect must retain the session lock.
+    const sql = action==='cancel'
+        ? "SET state='cancelled',seq=seq+1 WHERE id=$1 AND NOT archived AND state='paused' AND phase='interrupted' AND successor IS NULL"
+        : action==='archive' || action==='restore'
+        ? "SET archived=NOT archived WHERE id=$1 AND archived="+(action==='restore'?'true':'false')+
+          " AND state NOT IN ('running','queued') AND phase!='ambiguous'"
+        : undefined;
+    return !!sql && (await query('UPDATE harness_runs '+sql,[id])).rowCount===1;
 }

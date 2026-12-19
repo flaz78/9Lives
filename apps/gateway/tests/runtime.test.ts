@@ -144,6 +144,27 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     await assert.rejects(retry.resume(prior,'wrong',{sessionKey:'resume'}));
     assert.equal((await retry.resume(prior,ticket,{sessionKey:'resume'})).status,'completed');
     await assert.rejects(retry.resume(prior,ticket,{sessionKey:'resume'}));
+    {
+    const {manageRun,observe}=await import('../src/runtime/observatory.js');
+    assert.equal(await manageRun(prior,'cancel'),false);
+    const interrupted=randomUUID();
+    await store.createRun(interrupted,ticket,'stopped');
+    await query("UPDATE harness_runs SET lease_until=now() WHERE id=$1",[interrupted]);
+    await store.recover();
+    assert.equal(await manageRun(interrupted,'archive'),true);
+    assert.ok((await observe(undefined,true)).some((r:any)=>r.id===interrupted));
+    assert.equal(await manageRun(interrupted,'cancel'),false);
+    assert.equal(await manageRun(interrupted,'restore'),true);
+    assert.equal(await manageRun(interrupted,'cancel'),true);
+    assert.equal((await store.replay(interrupted,ticket)).at(-1).state,'cancelled');
+    const failed=randomUUID();
+    await store.createRun(failed,ticket,'again',undefined,store.digest(JSON.stringify([null,null,null,null])));
+    await store.checkpoint(failed,'model');
+    await store.finish(failed,'failed','execution');
+    const again=()=>store.createRun(randomUUID(),ticket,'again',undefined,store.digest(JSON.stringify([null,null,null,null])),failed,true);
+    await assert.rejects(retry.resume(failed,ticket,{sessionKey:'again'}));
+    assert.equal((await Promise.allSettled([again(),again()])).filter(x=>x.status==='fulfilled').length,1);
+    }
     const crash = randomUUID();
     await store.createRun(crash,ticket,'effect');
     await store.checkpoint(crash,'model');
@@ -151,6 +172,9 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     await query("UPDATE harness_runs SET lease_until=now() WHERE id=$1",[crash]);
     await store.recover();
     assert.equal((await store.replay(crash,ticket)).at(-1).phase,'ambiguous');
+    const {manageRun}=await import('../src/runtime/observatory.js');
+    assert.equal(await manageRun(crash,'archive'),false);
+    assert.equal(await manageRun(crash,'cancel'),false);
     await assert.rejects(store.checkpoint(crash,'model'));
     const {dispatch} = await import('../src/runtime/executionGateway.js');
     const {decide} = await import('../src/runtime/approvals.js');

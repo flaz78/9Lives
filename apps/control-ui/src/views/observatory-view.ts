@@ -4,7 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { WsClient } from '../wsClient.js';
 
 type Run = {
-  id:string; turn_id:string; runtime_engine:string; provider:string; live_ref:string; crew_ref?:string;
+  successor?:string; id:string; turn_id:string; runtime_engine:string; provider:string; live_ref:string; crew_ref?:string;
   created_at:string; state:string; phase:string; failures:string; ms:string; calls:number;
   pending:number; measured_tokens:number|null; estimated:number; budget:number; requests:number;
 };
@@ -26,6 +26,58 @@ export class Observatory extends LitElement {
   @state() private error='';
   @state() private loading=false;
   private generation=0;
+  @state() private archived=false;
+  @state() private busy=false;
+  @state() private notice='';
+
+  private async manage(run:Run,action:string){
+    if(this.busy) return;
+    const original=this.ws.originals.get(run.id);
+    const question:Record<string,string>={
+      resume:'Riprendere nella stessa chat? Il modello elaborerà di nuovo la richiesta.',
+      retry:'Avviare una nuova esecuzione nella stessa chat? Potrebbero esserci nuovi costi.',
+      cancel:'Chiudere definitivamente questa esecuzione sospesa?'
+    };
+    if(question[action] && !confirm(question[action])) return;
+    this.busy=true;
+    this.notice='';
+    try{
+      const result=await this.ws.request('observatory.manage',{id:run.id,action,
+        original:['resume','retry'].includes(action)?original:undefined});
+      if(!result.accepted) throw Error();
+      if(result.next && original){
+        this.ws.remember(result.next,original);
+        this.current=result.next;
+        this.filter='';
+        this.engine='';
+      }
+      this.notice=result.next?'Esecuzione avviata. Troverai la risposta nella chat originale.':'Operazione completata.';
+      await this.load();
+    }catch{this.notice='Operazione non confermata. Aggiorna la lista prima di riprovare.';}
+    finally{this.busy=false;}
+  }
+
+  private actions(r:Run){
+    const paused=r.state==='paused';
+    const ambiguous=r.phase==='ambiguous';
+    const safe=!r.successor && !r.calls && !r.pending && r.runtime_engine==='native' && !r.crew_ref &&
+      this.ws.originals.has(r.id) && Date.now()-Date.parse(r.created_at)<30*86400000;
+    const button=(action:string,label:string,enabled=true)=>html`<button ?disabled=${this.busy||!enabled}
+      @click=${()=>this.manage(r,action)}>${label}</button>`;
+    if(ambiguous) return html`<p>Un’azione esterna potrebbe essere già avvenuta. Verifica l’esito prima di ripeterla. La sessione resta protetta.</p>`;
+    if(['queued','running'].includes(r.state)) return;
+    return html`
+      ${paused?html`<p>Il gateway ha perso il segnale di attività. Può succedere durante un riavvio o un blocco del processo.</p>`:''}
+      ${r.successor?html`<p>Esecuzione successiva <code>${r.successor}</code></p>`:''}
+      ${!safe && !r.successor && (paused||r.state==='failed')?html`<p>Ripresa disponibile solo per richieste web di testo in questa scheda, senza azioni già avviate, entro 30 giorni.</p>`:''}
+      <div class="controls">
+        ${this.archived?button('restore','Ripristina'):html`
+          ${paused&&!r.successor?button('resume','Riprendi',safe):''}
+          ${(paused||r.state==='failed')&&!r.successor?button('retry','Riprova',safe):''}
+          ${paused&&!r.successor?button('cancel','Annulla'):''}
+          ${button('archive','Archivia')}`}
+      </div>`;
+  }
 
   static styles=[css`
     :host{display:block;color:#edeef8;max-width:1220px;margin:auto;font:14px/1.5 system-ui}
@@ -64,7 +116,7 @@ export class Observatory extends LitElement {
     this.error='';
     try {
       if (!id) {
-        const rows=await this.ws.request('observatory.read');
+        const rows=await this.ws.request('observatory.read',{archived:this.archived});
         if (generation!==this.generation) return;
         this.runs=rows;
         id=this.visible.find(x=>x.id===this.current)?.id ?? this.visible[0]?.id;
@@ -81,7 +133,7 @@ export class Observatory extends LitElement {
   }
 
   private get visible(){
-    return this.runs.filter(r=>(!this.engine || r.runtime_engine===this.engine) &&
+    return this.runs.filter(r=>(!this.engine || r.provider===this.engine) &&
       [r.id,r.live_ref,r.crew_ref,r.state,r.provider,r.failures,r.phase].join(' ').toLowerCase().includes(this.filter.toLowerCase()));
   }
 
@@ -93,11 +145,13 @@ export class Observatory extends LitElement {
       <header><div><h1>Observatory</h1><small>Recent runs · latest 100</small></div>
         <button @click=${()=>this.load()} ?disabled=${this.loading}>Refresh</button></header>
       <div class="controls">
-        <input type="search" aria-label="Filter runs" placeholder="State, provider, run or Live ID" @input=${(e:Event)=>this.filter=(e.target as HTMLInputElement).value}>
-        <select aria-label="Runtime" @change=${(e:Event)=>this.engine=(e.target as HTMLSelectElement).value}>
-          <option value="">All runtimes</option><option value="native">Native</option><option value="codex">Codex</option>
+        <button ?disabled=${this.busy} @click=${()=>{this.archived=!this.archived;this.notice='';this.load();}}>${this.archived?'Torna alle esecuzioni':'Archivio'}</button>
+        <input .value=${this.filter} type="search" aria-label="Filter runs" placeholder="State, provider, run or Live ID" @input=${(e:Event)=>this.filter=(e.target as HTMLInputElement).value}>
+        <select .value=${this.engine} aria-label="Provider" @change=${(e:Event)=>this.engine=(e.target as HTMLSelectElement).value}>
+          <option value="">Tutti i provider</option>${[...new Set(this.runs.map(r=>r.provider).filter(Boolean))].map(p=>html`<option value=${p}>${p}</option>`)}
         </select><small role="status">${this.loading?'Loading…':rows.length+' runs'}</small>
       </div>
+      <div role="status">${this.notice}</div>
       ${this.error?html`<p role="alert">${this.error}</p>`:''}
       <div class="bars" style="display:flex;gap:4px;margin:12px 0;align-items:end;height:50px" aria-label="Filtered run durations">
         ${rows.slice(0,40).reverse().map(r=>html`<button data-state=${r.state} title=${r.state+' · '+r.ms+' ms'} aria-label=${'Inspect '+r.id} @click=${()=>this.load(r.id)}
@@ -105,7 +159,7 @@ export class Observatory extends LitElement {
       </div>
       <div class="layout"><div class="runs">
         ${rows.map(r=>html`<button aria-pressed=${r.id===this.current} @click=${()=>this.load(r.id)}>
-          <div class="line"><strong>${r.runtime_engine} · ${r.provider ?? 'N/A'}</strong>
+          <div class="line"><strong>9Lives · ${r.provider ?? 'N/A'}</strong>
           <span class="badge" data-state=${r.state}>${r.pending?'Awaiting approval':r.state}</span></div>
           <div class="line"><code>${r.id.slice(0,8)} · Live ${r.live_ref ?? 'N/A'}</code>
           <time>${clock(r.created_at)} · ${r.ms} ms</time></div>
@@ -119,7 +173,7 @@ export class Observatory extends LitElement {
         <dl>${[['Latency',run.ms+' ms'],['Tokens',run.measured_tokens ?? 'N/A'],['Cost','N/A'],['Requests',run.requests],['Tool calls',run.calls],
           ['Reserved / budget',run.budget?run.estimated+' / '+run.budget:'N/A']].map(([key,val])=>html`<div><dt>${key}</dt><dd>${val}</dd></div>`)}</dl>
         ${run.failures?html`<p role="alert">Stopped · ${run.failures}</p>`:''}
-        ${run.phase==='ambiguous'?html`<p>Reconcile the external action before retrying.</p>`:''}
+        ${this.actions(run)}
         <h3>Timeline</h3><ol>${d.events.map(e=>html`<li><div class="line"><span>${e.seq} · ${e.state} / ${e.phase}</span>
           <time>${clock(e.recorded_at)}</time></div>${e.tool??''}</li>`)}</ol>
         <h3>Approvals</h3>${d.approvals.length?d.approvals.map(a=>html`<div class="line">${a.tool} · ${a.status}<time>${clock(a.requested_at)}</time></div>`):'None'}

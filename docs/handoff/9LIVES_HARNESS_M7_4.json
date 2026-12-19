@@ -1,0 +1,98 @@
+{
+  "protocol_version": "1.1",
+  "task_id": "9Lives-M7.4",
+  "source_agent": "Codex",
+  "target_agent": "9Lives maintainer",
+  "status": "ready_for_review",
+  "objective": "Unified 9Lives UI and safe Observatory controls",
+  "completed_work": [
+    "Provider selection and a shared task policy",
+    "Denials remembered per tool per turn",
+    "Owner controls, archive and replay gates"
+  ],
+  "verified_findings": [
+    {
+      "finding": "Concurrent retries accept one successor. Ambiguous runs retain the lock.",
+      "evidence": "apps/gateway/tests/runtime.test.ts and tools/harness-db.ps1, 13 passed"
+    }
+  ],
+  "unverified_hypotheses": [],
+  "decisions": [
+    "Keep compatibility for existing isolated profiles. No CLI installed on ARM64.",
+    "Keep up to 100 text request references per web client in memory. Archive exempts records from normal cleanup."
+  ],
+  "modified_artifacts": [
+    {
+      "path": "apps/control-ui/src/views/lives-view.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/control-ui/src/views/observatory-view.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/control-ui/src/wsClient.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/src/runtime/nativeRuntime.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/src/runtime/observatory.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/src/runtime/orchestrator.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/src/runtime/runStore.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/src/ws/wsServer.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/tests/runtime.test.ts",
+      "change": "Update 9Lives runtime, UI or tests"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/019_run_controls.sql",
+      "change": "Add archive and successor fields"
+    }
+  ],
+  "constraints": [
+    "Preserve tool isolation and approval rules. No replay without matching original session, ticket and fingerprint."
+  ],
+  "test_results": [
+    {
+      "name": "Gateway tsc build",
+      "outcome": "passed",
+      "evidence": "Local build and integration checks on 2026-12-19"
+    },
+    {
+      "name": "UI typecheck and Vite build",
+      "outcome": "passed",
+      "evidence": "Local build and integration checks on 2026-12-19"
+    },
+    {
+      "name": "Temporary PostgreSQL suite (13/13)",
+      "outcome": "passed",
+      "evidence": "Local build and integration checks on 2026-12-19"
+    }
+  ],
+  "open_issues": [
+    "Browser end-to-end replay untested. No automatic replay for old sessions, attachments or Telegram.",
+    "Rollback to m7-telegram-03 leaves additive columns in place."
+  ],
+  "next_actions": [
+    "Observe a real interrupted text chat in the same browser tab."
+  ],
+  "acceptance_criteria": [
+    "Four controls for eligible runs",
+    "No duplicate retry or replay of ambiguous actions",
+    "No runtime selection required"
+  ]
+}
