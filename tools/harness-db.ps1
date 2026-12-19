@@ -26,7 +26,7 @@ try {
     $env:HARNESS_FIXTURE = "postgresql://postgres:$password@127.0.0.1:$port/fixture"
     Push-Location "$PSScriptRoot/../apps/gateway"
     try {
-        node --import tsx --test tests/legacy.test.ts tests/runtime.test.ts
+        node --import tsx --test tests/legacy.test.ts tests/runtime.test.ts tests/security.test.ts
         if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
     } finally { Pop-Location }
 } finally {

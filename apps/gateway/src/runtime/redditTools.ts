@@ -25,20 +25,19 @@ toolRegistry.register({
     sideEffecting: false,
     handler: async (ctx, input) => {
         const { query, sort = 'relevance', limit = 10 } = input;
-        logger.info(`Reddit Search: searching for "${query}" (sort: ${sort}, limit: ${limit})`);
 
         // Using Reddit's public .json search endpoint
         const encodedQuery = encodeURIComponent(query);
         const url = `https://www.reddit.com/search.json?q=${encodedQuery}&sort=${sort}&limit=${limit}`;
 
         try {
-            const { html, finalUrl } = await fetchHtml(url);
+            const { html, finalUrl } = await fetchHtml(url,5,ctx.signal);
 
             let data;
             try {
                 data = JSON.parse(html);
             } catch (e) {
-                logger.error('Failed to parse Reddit JSON response', e);
+                logger.warn('Invalid Reddit response');
                 return { error: "Unable to read the Reddit response. There may be anti-bot protection or the URL is incorrect." };
             }
 
@@ -67,7 +66,7 @@ toolRegistry.register({
             };
 
         } catch (err: any) {
-            logger.error(`Reddit Search error for query "${query}"`, err);
+
             throw new Error(`Reddit search error: ${err.message}`);
         }
     }

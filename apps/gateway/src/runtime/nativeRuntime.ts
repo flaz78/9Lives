@@ -15,6 +15,7 @@ type Request = {
     onRun?: (id: string, ticket: string) => void;
 };
 export type Control = {
+    runId: string;
     signal: AbortSignal;
     checkpoint: (phase: store.Phase, invocation?: string) => Promise<void>;
 };
@@ -65,7 +66,7 @@ export function nativeRuntime<T extends Request>(execute:(request:T, control:Con
                     signal.throwIfAborted();
                 };
                 await checkpoint('model');
-                const text = await execute(input,{signal,checkpoint});
+                const text = await execute(input,{signal,checkpoint,runId:id});
                 signal.throwIfAborted();
                 active.delete(id);
                 if (await store.finish(id,'completed') !== 'completed') throw Error('Run fenced');

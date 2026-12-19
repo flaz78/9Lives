@@ -1,3 +1,4 @@
+import { decide, type Approver } from '../runtime/approvals.js';
 // Copyright (c) 2026 Flavio Cerato
 import { Server } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -12,6 +13,17 @@ import { listLlmModels } from '../runtime/llmModelCatalog.js';
 
 // In-memory session store  
 const sessions = new Map<WebSocket, { deviceId: string; deviceName: string; authed: boolean }>();
+
+const principals = new WeakMap<WebSocket,string>();
+
+function webApprover(ws:WebSocket,scope:string):Approver|undefined {
+    const principal = principals.get(ws);
+    if (!principal || typeof scope !== 'string' || !scope) return;
+    return {principal,scope,notify: async payload => {
+        if (principals.get(ws) !== principal) throw Error('Session changed');
+        send(ws,{type:'event',event:'approval.request',payload});
+    }};
+}
 
 function send(ws: WebSocket, frame: object) {
     ws.send(JSON.stringify(frame));
@@ -86,6 +98,8 @@ async function handleFrame(ws: WebSocket, wss: WebSocketServer, frame: Frame) {
             ws.close();
             return;
         }
+        principals.delete(ws);
+        if (token && token !== 'change_me') principals.set(ws,crypto.randomUUID());
         sessions.set(ws, { deviceId: device.id, deviceName: device.name, authed: true });
         send(ws, { type: 'res', id: 'init', ok: true, payload: { message: 'Connected to 9Lives Gateway' } });
         logger.info(`Device connected: ${device.name}`);
@@ -111,6 +125,13 @@ async function handleFrame(ws: WebSocket, wss: WebSocketServer, frame: Frame) {
 
 async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) {
     switch (req.method) {
+        case 'approval.decide': {
+            const {scope,nonce,approve} = req.params ?? {};
+            const a = webApprover(ws,scope);
+            const accepted = !!a && typeof nonce === 'string' && await decide(a.principal,scope,nonce,approve);
+            ok(ws,req.id,{accepted});
+            break;
+        }
         case 'run.events':
         case 'run.cancel': {
             const { id, ticket, after = 0 } = req.params ?? {};
@@ -623,6 +644,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     ? req.params.replayTicket : undefined,
                 onRun: (id) => send(ws, { type:'event', event:'run.started', payload:{id,requestId:req.id} }),
                 liveId: id,
+                approver: webApprover(ws,sessionKey),
                 sessionKey,
                 userMessage: prompt || 'Run your task.',
                 onDelta: (delta) => send(ws, { type: 'event', event: 'chat.delta', payload: { sessionKey, delta } }),
@@ -689,6 +711,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             ok(ws, req.id, { sessionKey: sKey, status: 'started' });
             const { runCrew } = await import('../runtime/crewOrchestrator.js');
             runCrew({
+                approver: webApprover(ws,sKey),
                 crewId: id,
                 sessionKey: sKey,
                 userMessage: prompt || 'Run your task.',
@@ -916,6 +939,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     ? req.params.replayTicket : undefined,
                 onRun: (id) => send(ws, { type:'event', event:'run.started', payload:{id,requestId:req.id} }),
                 liveId,
+                approver: webApprover(ws,sKey),
                 sessionKey: sKey,
                 userMessage: message || '',
                 channelContext,

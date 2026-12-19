@@ -1,3 +1,4 @@
+import { pinned } from '../util/egress.js';
 // Copyright (c) 2026 Flavio Cerato
 import https from 'https';
 import { query } from '../storage/pg/pool.js';
@@ -22,7 +23,7 @@ async function getSecret(key: string): Promise<string> {
     return JSON.parse(decrypt(res.rows[0].ciphertext as string));
 }
 
-function requestJson(
+async function requestJson(
     method: 'GET' | 'POST',
     url: string,
     options?: {
@@ -30,12 +31,15 @@ function requestJson(
         body?: string;
     }
 ): Promise<any> {
+    const route = await pinned(url,['accounts.spotify.com','api.spotify.com']);
     return new Promise((resolve, reject) => {
         const request = https.request(url, {
+            ...route,
             method,
             headers: options?.headers,
             timeout: 15000
         }, (res) => {
+            if (res.statusCode && res.statusCode >= 300) { res.resume(); reject(Error('Spotify request refused')); return; }
             let raw = '';
             res.on('data', (chunk) => raw += chunk.toString());
             res.on('end', () => {
@@ -210,7 +214,7 @@ toolRegistry.register({
         const type = input.type || 'track';
         const limit = Math.min(Math.max(Number(input.limit) || 5, 1), 20);
 
-        logger.info(`Spotify search: "${input.query}" (${type}, ${limit})`);
+
         const result = await spotifyGet('/search', {
             q: input.query,
             type,

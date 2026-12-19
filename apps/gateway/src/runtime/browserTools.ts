@@ -18,10 +18,9 @@ toolRegistry.register({
     sideEffecting: false,
     handler: async (ctx, input) => {
         const { url } = input;
-        logger.info(`Browser: extracting text from ${url}`);
 
         try {
-            const { html, statusCode } = await fetchHtml(url);
+            const { html, statusCode } = await fetchHtml(url,5,ctx.signal);
 
             if (statusCode >= 400) {
                 return { error: `Errore HTTP ${statusCode} during the page recovery.` };
@@ -54,7 +53,7 @@ toolRegistry.register({
                 content: text
             };
         } catch (err: any) {
-            logger.error(`Browser error for URL ${url}`, err);
+
             throw new Error(`Error extracting text: ${err.message}`);
         }
     }

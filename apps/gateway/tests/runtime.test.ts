@@ -88,6 +88,42 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     await store.recover();
     assert.equal((await store.replay(crash,ticket)).at(-1).phase,'ambiguous');
     await assert.rejects(store.checkpoint(crash,'model'));
+    const {dispatch} = await import('../src/runtime/executionGateway.js');
+    const {decide} = await import('../src/runtime/approvals.js');
+    const {GuardrailLoader} = await import('../src/runtime/guardrailLoader.js');
+    const loader = new GuardrailLoader(process.env.BOOTSTRAP_DIR!);
+    const guard = loader.merge(await loader.loadGlobal(),{});
+    guard.skills = {allow:['*'],deny:[]};
+    let sent = 0;
+    for (const action of ['deny','expire','policy','arguments','approve']) {
+        const input = {confirm:true};
+        const policy = {assigned:true,guard,profile:'supervised',grants:[]};
+        const tool = {name:'chat.clearMemory',description:'fixture',sideEffecting:true,
+            inputSchema:{type:'object',properties:{confirm:{type:'boolean'}},required:['confirm']},
+            handler:async()=>{sent++;return 'sent';}};
+        const agent = nativeRuntime(async (_,control)=>{
+            const result = await dispatch(tool,input,{sessionKey:'s',liveId:'fixture',channelContext:null},
+                control,async()=>policy,{principal:'owner',scope:'s',notify:async ({nonce})=>{
+                    assert.equal(sent,0);
+                    assert(!await decide('other','s',nonce,true));
+                    assert(!await decide('owner','other',nonce,true));
+                    if (action === 'expire') {
+                        await query('UPDATE harness_approvals SET expires_at=now() WHERE nonce=$1',[nonce]);
+                        assert(!await decide('owner','s',nonce,true));
+                        return;
+                    }
+                    assert(await decide('owner','s',nonce,action!=='deny'));
+                    assert(!await decide('owner','s',nonce,true));
+                    if (action==='policy') policy.assigned=false;
+                    if (action==='arguments') input.confirm=false;
+                }});
+            return result === 'sent' ? 'sent' : 'blocked';
+        });
+        const outcome = await agent.start({sessionKey:'s'});
+        assert.equal(outcome.status,'completed');
+        assert.equal(outcome.text,action==='approve'?'sent':'blocked');
+    }
+    assert.equal(sent,1);
     let effects = 0;
     const fire = () => store.scheduled('fixture',new Date(0),async()=>{effects++;});
     await Promise.all([fire(),fire()]);

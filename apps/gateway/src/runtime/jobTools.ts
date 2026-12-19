@@ -189,7 +189,7 @@ toolRegistry.register({
                 start_date = CASE WHEN $6 THEN $5::timestamptz ELSE start_date END,
                 end_date = CASE WHEN $8 THEN $7::timestamptz ELSE end_date END,
                 enabled = COALESCE($9, enabled)
-             WHERE id = $1`,
+             WHERE id = $1 AND live_id IS NOT DISTINCT FROM $10 AND crew_id IS NOT DISTINCT FROM $11`,
             [
                 id,
                 input.name ?? null,
@@ -199,7 +199,8 @@ toolRegistry.register({
                 hasStartDate,
                 normalizedEndDate ?? null,
                 hasEndDate,
-                input.enabled !== undefined ? Boolean(input.enabled) : null
+                input.enabled !== undefined ? Boolean(input.enabled) : null,
+                row.live_id, row.crew_id
             ]
         );
 

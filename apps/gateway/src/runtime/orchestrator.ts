@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Flavio Cerato
-import { randomUUID } from 'node:crypto';
+import { dispatch } from './executionGateway.js';
+import type { Approver } from './approvals.js';
 import { nativeRuntime, type Control } from './nativeRuntime.js';
 import OpenAI from 'openai';
 import { reasoningParams } from './reasoning.js';
@@ -23,7 +24,7 @@ const SKILLS_DIR = process.env.SKILLS_DIR ?? path.join(process.cwd(), 'workspace
 const BUILTIN_SKILLS = ['chat_memory'];
 
 const promptBuilder = new PromptBuilder(BOOTSTRAP_DIR);
-const skillLoader = new SkillLoader(SKILLS_DIR);
+
 const guardrailLoader = new GuardrailLoader(BOOTSTRAP_DIR);
 const MEMORY_EXCHANGES_LIMIT = 10;
 const MEMORY_MESSAGE_LIMIT = MEMORY_EXCHANGES_LIMIT * 2;
@@ -36,6 +37,7 @@ export interface RunOptions {
     signal?: AbortSignal;
     causeId?: string;
     timeoutMs?: number;
+    approver?: Approver;
     replayTicket?: string;
     onRun?: (id:string,ticket:string) => void;
     liveId: string;
@@ -180,7 +182,8 @@ export async function runLive(opts: RunOptions): Promise<string> {
     }
 }
 
-async function executeLive(opts: RunOptions, {signal,checkpoint}: Control): Promise<string> {
+async function executeLive(opts: RunOptions, control: Control): Promise<string> {
+    const {signal} = control;
     const { liveId, sessionKey, userMessage, channelContext, allowedToolNames: requestedToolNames, onDelta, onToolResult } = opts;
 
     try {
@@ -206,7 +209,7 @@ async function executeLive(opts: RunOptions, {signal,checkpoint}: Control): Prom
             }
         }
 
-        logger.info(`Initializing OpenAI client for live ${liveId} (BaseURL: ${baseUrl || 'OpenAI Default'})`);
+        logger.info(`Initializing OpenAI client for live ${liveId}`);
         const client = await getOpenAIClient({ apiKey, baseURL: baseUrl });
 
         // Load and merge guardrails (global + per-live)
@@ -217,6 +220,7 @@ async function executeLive(opts: RunOptions, {signal,checkpoint}: Control): Prom
         logger.info(`Guardrails loaded for live ${liveId}: maxIter=${enforcer.maxIterations}, maxTools=${enforcer.maxToolCalls}, denied=${effectiveGuardrail.skills.deny.join(',') || 'none'}`);
 
         // Load associated skills
+        const skillLoader = new SkillLoader(SKILLS_DIR);
         await skillLoader.loadAll();
         const associatedSkillNames = Array.from(new Set([...(live.skills || []), ...BUILTIN_SKILLS]));
         // Filter skills through guardrails (blocked skills never reach the LLM)
@@ -281,7 +285,7 @@ async function executeLive(opts: RunOptions, {signal,checkpoint}: Control): Prom
                 }
             }
 
-            logger.info(`Requesting completion for ${liveId} (Model: ${modelName}, Iteration: ${iteration}, BaseURL: ${client.baseURL})`);
+            logger.info(`Requesting completion for ${liveId} (Model: ${modelName}, Iteration: ${iteration})`);
             const completion = await client.chat.completions.create({
                 model: modelName,
                 ...reasoningParams(modelName, live.reasoning_effort),
@@ -345,34 +349,20 @@ async function executeLive(opts: RunOptions, {signal,checkpoint}: Control): Prom
                         logger.warn(`Guardrail blocked tool: ${realName} for live ${liveId} — ${guardrailResult.reason}`);
                         continue;
                     }
-                    if (guardrailResult.requiresConfirmation) {
-                        messages.push({
-                            role: 'tool',
-                            tool_call_id: toolCall.id,
-                            content: JSON.stringify({
-                                confirmation_required: true,
-                                tool: realName,
-                                reason: guardrailResult.reason,
-                            }),
-                        });
-                        logger.info(`Guardrail requires confirmation for: ${realName} for live ${liveId}`);
-                        continue;
-                    }
-
                     const tool = toolRegistry.getTool(realName);
-                    let result;
-                    if (tool) {
-                        signal.throwIfAborted();
-                        const invocation = randomUUID();
-                        await checkpoint('dispatch', invocation);
-                        result = await tool.handler({
-                            sessionKey: opts.sessionKey, liveId, channelContext, signal
-                        }, toolArgs);
-                        await checkpoint('returned', invocation);
-                    } else {
-                        result = { error: `Tool ${realName} not found` };
-                        logger.warn(`Tool not found: ${realName}`);
-                    }
+                    const result = tool ? await dispatch(tool,toolArgs,{
+                        sessionKey, liveId, channelContext, signal
+                    },control,async () => {
+                        const current = await getLive(liveId);
+                        const names = [...(current.skills || []),...BUILTIN_SKILLS];
+                        const guard = guardrailLoader.merge(await guardrailLoader.loadGlobal(),
+                            guardrailLoader.loadForLive(current));
+                        const assigned = names.some((name:string) =>
+                            new GuardrailEnforcer(guard).isSkillAllowed(name) &&
+                            skillLoader.getSkill(name)?.tools.some(t=>t.name===realName));
+                        return {guard, assigned, profile:process.env.TOOL_PROFILE ?? 'supervised',
+                            grants:(process.env.AUTONOMOUS_TOOLS ?? '').split(',')};
+                    },opts.approver) : {error:'Unknown tool'};
 
                     onToolResult?.({
                         toolName: realName,

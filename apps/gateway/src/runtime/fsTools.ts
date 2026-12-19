@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Flavio Cerato
-import fs from 'fs/promises';
+import { createConnection } from 'node:net';
 import path from 'path';
 import { toolRegistry } from './toolRegistry.js';
 import { logger } from '../util/logger.js';
@@ -8,7 +8,27 @@ logger.info('fsTools module loaded');
 
 const STORAGE_BASE = process.env.FILESYSTEM_STORAGE_DIR ?? path.join(process.cwd(), 'workspace/storage');
 
-logger.info('Loading filesystem tools...');
+function storage(tool:string,args:unknown,signal?:AbortSignal):Promise<any> {
+    if (process.env.STORAGE_WORKER !== '1') throw Error('Storage worker unavailable');
+    return new Promise((resolve,reject)=>{
+        const socket = createConnection({path:'/ipc/storage.sock',signal});
+        socket.setTimeout(8000,()=>socket.destroy(Error('Worker timeout')));
+        socket.once('error',reject);
+        socket.once('connect',()=>socket.write(JSON.stringify({tool,args})+'\n'));
+        let reply = '';
+        socket.setEncoding('utf8').on('data',chunk=>{
+            reply += chunk;
+            if (reply.length > 2000000) socket.destroy(Error('Worker response too large'));
+        });
+        socket.once('end',()=>{
+            try {
+                const result = JSON.parse(reply);
+                if (result.path) result.path = path.join(STORAGE_BASE,result.path);
+                resolve(result);
+            } catch { reject(Error('Invalid storage response')); }
+        });
+    });
+}
 
 toolRegistry.register({
     name: 'filesystem.saveFile',
@@ -23,30 +43,7 @@ toolRegistry.register({
         required: ['subDir', 'fileName', 'content']
     },
     sideEffecting: true,
-    handler: async (ctx, input) => {
-        const { subDir, fileName, content } = input;
-
-        // Prevent path traversal
-        const safeSubDir = path.normalize(subDir).replace(/^(\.\.(\/|\\|$))+/, '');
-        const safeFileName = path.basename(fileName);
-
-        const dirPath = path.join(STORAGE_BASE, safeSubDir);
-        const filePath = path.join(dirPath, safeFileName);
-
-        try {
-            await fs.mkdir(dirPath, { recursive: true });
-            await fs.writeFile(filePath, content, 'utf8');
-            logger.info(`Filesystem: saved file ${filePath}`);
-            return {
-                success: true,
-                path: filePath,
-                message: `File saved successfully to ${safeSubDir}/${safeFileName}`
-            };
-        } catch (err: any) {
-            logger.error(`Filesystem error saving file ${filePath}`, err);
-            throw new Error(`Error saving file: ${err.message}`);
-        }
-    }
+    handler: (ctx,input) => storage('filesystem.saveFile',input,ctx.signal)
 });
 
 toolRegistry.register({
@@ -59,40 +56,7 @@ toolRegistry.register({
         }
     },
     sideEffecting: false,
-    handler: async (ctx, input) => {
-        const { subDir = '.' } = input;
-
-        // Prevent path traversal
-        const safeSubDir = path.normalize(subDir).replace(/^(\.\.(\/|\\|$))+/, '');
-        const targetDir = path.join(STORAGE_BASE, safeSubDir);
-
-        try {
-            // Ensure base storage exists
-            await fs.mkdir(STORAGE_BASE, { recursive: true });
-
-            try {
-                const entries = await fs.readdir(targetDir, { withFileTypes: true });
-                const items = entries.map(entry => ({
-                    name: entry.name,
-                    type: entry.isDirectory() ? 'directory' : 'file',
-                    path: path.join(safeSubDir, entry.name)
-                }));
-
-                return {
-                    subDir: safeSubDir,
-                    items
-                };
-            } catch (err: any) {
-                if (err.code === 'ENOENT') {
-                    return { message: `The folder '${safeSubDir}' does not exist yet in storage.`, items: [] };
-                }
-                throw err;
-            }
-        } catch (err: any) {
-            logger.error(`Filesystem error listing directory ${targetDir}`, err);
-            throw new Error(`Error reading folder: ${err.message}`);
-        }
-    }
+    handler: (ctx,input) => storage('filesystem.list',input,ctx.signal)
 });
 
 toolRegistry.register({
@@ -108,29 +72,7 @@ toolRegistry.register({
         required: ['subDir', 'oldName', 'newName']
     },
     sideEffecting: true,
-    handler: async (ctx, input) => {
-        const { subDir, oldName, newName } = input;
-
-        const safeSubDir = path.normalize(subDir).replace(/^(\.\.(\/|\\|$))+/, '');
-        const safeOldName = path.basename(oldName);
-        const safeNewName = path.basename(newName);
-
-        const oldPath = path.join(STORAGE_BASE, safeSubDir, safeOldName);
-        const newPath = path.join(STORAGE_BASE, safeSubDir, safeNewName);
-
-        try {
-            await fs.rename(oldPath, newPath);
-            logger.info(`Filesystem: renamed ${oldPath} to ${newPath}`);
-            return {
-                success: true,
-                path: newPath,
-                message: `File renamed from ${safeOldName} to ${safeNewName} in folder ${safeSubDir}`
-            };
-        } catch (err: any) {
-            logger.error(`Filesystem error renaming file ${oldPath}`, err);
-            throw new Error(`Error renaming file: ${err.message}`);
-        }
-    }
+    handler: (ctx,input) => storage('filesystem.renameFile',input,ctx.signal)
 });
 
 toolRegistry.register({
@@ -145,24 +87,5 @@ toolRegistry.register({
         required: ['subDir', 'fileName']
     },
     sideEffecting: true,
-    handler: async (ctx, input) => {
-        const { subDir, fileName } = input;
-
-        const safeSubDir = path.normalize(subDir).replace(/^(\.\.(\/|\\|$))+/, '');
-        const safeFileName = path.basename(fileName);
-
-        const filePath = path.join(STORAGE_BASE, safeSubDir, safeFileName);
-
-        try {
-            await fs.unlink(filePath);
-            logger.info(`Filesystem: deleted file ${filePath}`);
-            return {
-                success: true,
-                message: `File ${safeFileName} successfully deleted from folder ${safeSubDir}`
-            };
-        } catch (err: any) {
-            logger.error(`Filesystem error deleting file ${filePath}`, err);
-            throw new Error(`Error deleting file: ${err.message}`);
-        }
-    }
+    handler: (ctx,input) => storage('filesystem.deleteFile',input,ctx.signal)
 });

@@ -1,0 +1,94 @@
+import { randomUUID } from 'node:crypto';
+import type { ToolContext, ToolDefinition } from './toolRegistry.js';
+import type { Control } from './nativeRuntime.js';
+import { consume, request, type Approver } from './approvals.js';
+import { digest } from './runStore.js';
+import { GuardrailEnforcer } from './guardrailEnforcer.js';
+import type { GuardrailDefinition } from './guardrailLoader.js';
+
+const local = new Set(['chat.clearMemory','job.list','job.create','job.update','job.delete','whatsapp.getStatus']);
+const remote = new Map([
+    ['browser.extractText',[]],['search.duckduckgo',['duckduckgo.com']],['reddit.search',['www.reddit.com']],
+    ...['search','getTrack','getAlbum','getArtist'].map(x =>
+        ['spotify.'+x,['api.spotify.com','accounts.spotify.com']] as [string,string[]])
+]);
+
+// Only flat, closed schemas used by the audited handlers. Unsupported schemas fail closed.
+export function valid(schema:any, args:any) {
+    if (schema?.type !== 'object' || !schema.properties || !args ||
+        Object.getPrototypeOf(args) !== Object.prototype) return false;
+    if (Object.keys(schema).some(k=>!['type','properties','required','description','additionalProperties'].includes(k))) return false;
+    if (schema.required?.some((key:string)=> !Object.hasOwn(args,key))) return false;
+    return Object.entries(args).every(([key,v])=>{
+        if (!Object.hasOwn(schema.properties,key)) return false;
+        const field = schema.properties[key];
+        if (Object.keys(field).some(k=>!['type','description','default','enum'].includes(k))) return false;
+        return ['string','boolean','number'].includes(field.type) && typeof v === field.type &&
+            (typeof v !== 'number' || Number.isFinite(v)) && (!field.enum || field.enum.includes(v));
+    });
+}
+
+type Snapshot = {guard:GuardrailDefinition, assigned:boolean, profile:string, grants:string[]};
+export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Snapshot) {
+    const {name} = tool;
+    if (!policy.assigned || !valid(tool.inputSchema,args)) return 'deny';
+    const storage = ['filesystem.list','filesystem.saveFile','filesystem.deleteFile','filesystem.renameFile'].includes(name);
+    if (!local.has(name) && !remote.has(name) && !(storage && process.env.STORAGE_WORKER === '1')) return 'isolation';
+    if (name === 'browser.extractText') {
+        try {
+            const url = new URL(args.url);
+            if (url.protocol !== 'https:' || url.username || url.password || url.port) return 'deny';
+        } catch { return 'deny'; }
+    }
+    if (name.startsWith('job.') && (args.crewId || args.liveId && args.liveId !== ctx.liveId)) return 'deny';
+    const guard = new GuardrailEnforcer(policy.guard);
+    if (storage) {
+        const folder = args.subDir ?? '.';
+        const component = (v:string) => !!v && !/[\\/:\x00-\x1f]/.test(v) && v !== '.' && v !== '..';
+        if (folder !== '.' && !folder.split('/').every(component)) return 'deny';
+        for (const leaf of [args.fileName,args.oldName,args.newName]) {
+            if (leaf === undefined) continue;
+            const relative = folder === '.' ? leaf : folder+'/'+leaf;
+            if (!component(leaf) || !guard.checkFilesystemAccess(relative).allowed) return 'deny';
+        }
+    }
+    const check = guard.checkToolCall(name,args);
+    if (!check.allowed) return 'deny';
+    for (const host of remote.get(name) ?? []) {
+        if (!new GuardrailEnforcer(policy.guard).checkToolCall(name,{url:'https://'+host+'/'}).allowed) return 'deny';
+    }
+    const sensitive = tool.sideEffecting || remote.has(name);
+    if (!['read-only','supervised','autonomous'].includes(policy.profile)) return 'deny';
+    if (policy.profile === 'read-only' && sensitive) return 'deny';
+    if (check.requiresConfirmation || sensitive &&
+        !(policy.profile === 'autonomous' && policy.grants.includes(name))) return 'ask';
+    return 'allow';
+}
+
+export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, control:Control,
+    load:()=>Promise<Snapshot>, approver?:Approver) {
+    const blocked = {error:'Action denied',guardrail_blocked:true};
+    const before = await load();
+    const mode = evaluate(tool,args,ctx,before);
+    if (mode === 'isolation') return {error:'Isolated worker required',guardrail_blocked:true};
+    if (mode === 'deny') return blocked;
+    const invocation = randomUUID();
+    const bind = (policy:Snapshot) => ({
+        run:control.runId, invocation, tool:tool.name,
+        args:digest(JSON.stringify([ctx.liveId,ctx.sessionKey,args])),
+        policy:digest(JSON.stringify(policy))
+    });
+    if (mode === 'ask') {
+        if (!approver) return blocked;
+        const nonce = await request(approver,bind(before),control.signal);
+        if (!nonce) return blocked;
+        const current = await load();
+        if (evaluate(tool,args,ctx,current) !== 'ask' ||
+            !await consume(nonce,approver,bind(current))) return blocked;
+    }
+    control.signal.throwIfAborted();
+    await control.checkpoint('dispatch',invocation);
+    const result = await tool.handler(ctx,args);
+    await control.checkpoint('returned',invocation);
+    return result;
+}

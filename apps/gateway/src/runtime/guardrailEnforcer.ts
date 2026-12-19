@@ -14,12 +14,9 @@ function matchGlob(value: string, pattern: string): boolean {
     if (pattern === '**') return true;
 
     // Escape regex special chars except * and ?
-    const regexStr = pattern
-        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*\*/g, '{{GLOBSTAR}}')
-        .replace(/\*/g, '[^/]*')
-        .replace(/\{\{GLOBSTAR\}\}/g, '.*')
-        .replace(/\?/g, '.');
+    const regexStr = pattern.split(/(\*\*|\*|\?)/).map(token =>
+        token === '**' ? '.*' : token === '*' ? '[^/]*' : token === '?' ? '.' :
+        token.replace(/[.+^${}()|[\]\\]/g, '\\$&')).join('');
 
     return new RegExp(`^${regexStr}$`, 'i').test(value);
 }
@@ -123,7 +120,7 @@ export class GuardrailEnforcer {
         return fileName ? `${subDir}/${fileName}` : subDir;
     }
 
-    private checkFilesystemAccess(targetPath: string): GuardrailCheckResult {
+    checkFilesystemAccess(targetPath: string): GuardrailCheckResult {
         const { allow, deny } = this.guardrail.filesystem;
 
         // Deny takes precedence

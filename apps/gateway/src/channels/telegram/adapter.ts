@@ -1,3 +1,4 @@
+import { decide, type Notice } from '../../runtime/approvals.js';
 // Copyright (c) 2026 Flavio Cerato
 import TelegramBot from 'node-telegram-bot-api';
 import fs from 'node:fs/promises';
@@ -260,12 +261,14 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
 
             bot.on('message', async (msg: any) => {
                 // DEBUG: Reload whitelist from DB to be absolutely sure it's fresh
+                let numericApprovers: string[] = [];
                 let currentWhitelist: string[] = whitelist;
                 try {
                     const freshRes = await query("SELECT ciphertext FROM secrets WHERE key='telegram.bots'");
                     if (freshRes.rows.length > 0) {
                         const allBots = JSON.parse(decrypt(freshRes.rows[0].ciphertext as any));
                         const myBot = allBots.find((b: any) => b.id === config.id);
+                        if (myBot?.whitelist) numericApprovers = myBot.whitelist.split(/[,\s]+/);
                         if (myBot && myBot.whitelist) {
                             currentWhitelist = myBot.whitelist.split(/[,\s]+/).filter((s: string) => s.trim().length > 0);
                         }
@@ -283,14 +286,14 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                     const fromId = msg.from?.id?.toString();
                     const fromUsername = msg.from?.username?.toLowerCase();
 
-                    logger.info(`[WHITELIST DEBUG] Bot: ${config.id} | User: ${fromId} (${fromUsername}) | Raw Whitelist: [${currentWhitelist.join('|')}]`);
+
 
                     const isAllowed = currentWhitelist.some(item => {
                         const normalized = item.trim().toLowerCase();
                         const cleanItem = normalized.startsWith('@') ? normalized.substring(1) : normalized;
                         const match = normalized === fromId || (fromUsername && cleanItem === fromUsername);
 
-                        logger.info(`  Check item: "${item}" -> normalized: "${normalized}", clean: "${cleanItem}" | Result: ${match}`);
+
                         return match;
                     });
 
@@ -303,6 +306,15 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                     }
                 }
 
+                const principal = JSON.stringify(['telegram',config.id,chatId]);
+                const canApprove = msg.chat.type === 'private' && msg.from?.id?.toString() === chatId &&
+                    numericApprovers.includes(chatId) && !msg.forward_origin && !msg.forward_date;
+                const decision = /^\/(approve|deny) ([a-f0-9-]{36})$/.exec(text);
+                if (decision) {
+                    const accepted = canApprove && await decide(principal,principal,decision[2],decision[1]==='approve');
+                    await bot.sendMessage(chatId,accepted ? 'Decisione registrata.' : 'Richiesta non valida o scaduta.');
+                    return;
+                }
                 if (text.startsWith('/')) {
                     if (text === '/start') {
                         bot.sendMessage(chatId, '👋 Ciao! Sono il tuo 9Lives AI agent. Scrivimi qualcosa!');
@@ -323,7 +335,7 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                     return;
                 }
 
-                logger.info(`Telegram message from ${chatId} on bot ${config.id}: ${userMessage.substring(0, 80)}`);
+
 
                 // Find a live that has this specific channel configured
                 const routed = await routeTargetForIncomingMessage(`telegram:${config.id}`, userMessage);
@@ -343,6 +355,9 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                 let fullText = '';
                 try {
                     const baseRunOptions = {
+                        approver: canApprove ? {principal,scope:principal,notify:async (n:Notice)=>{
+                            await bot.sendMessage(chatId,`Autorizzare ${n.tool} una volta? ${n.fingerprint}\n/approve ${n.nonce}\n/deny ${n.nonce}`);
+                        }} : undefined,
                         sessionKey,
                         userMessage: finalUserMessage,
                         channelContext: { chatId, botId: config.id, attachments },

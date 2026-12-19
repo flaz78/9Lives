@@ -50,6 +50,7 @@ export async function finish(id: string, state: 'completed'|'failed'|'cancelled'
 }
 
 export async function recover() {
+    await query("UPDATE harness_approvals SET status='expired' WHERE status IN ('pending','approved') AND expires_at<=now()");
     await query(`UPDATE harness_runs SET ${advance}, state='paused',
         phase=CASE WHEN phase IN ('dispatch','returned') THEN 'ambiguous' ELSE 'interrupted' END
         WHERE state IN ('queued','running') AND lease_until<=now()`);

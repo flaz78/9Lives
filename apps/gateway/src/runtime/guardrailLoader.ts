@@ -142,7 +142,9 @@ function applyDefaults(partial: PartialGuardrailDefinition): GuardrailDefinition
 function intersectAllow(global: string[], local: string[]): string[] {
     if (global.includes('*')) return [...local];
     if (local.includes('*')) return [...global];
-    return global.filter(g => local.includes(g));
+    const common = global.filter(g => local.includes(g));
+    // An empty legacy skills list means unrestricted. Disjoint explicit lists must deny.
+    return common.length ? common : [''];
 }
 
 function unionDeny(global: string[], local: string[]): string[] {
@@ -188,7 +190,7 @@ export class GuardrailLoader {
                 return this.parseMarkdownContent(raw.content);
             }
         } catch (err: any) {
-            logger.warn(`Failed to load system guardrail override: ${err.message}`);
+            throw Error('Cannot verify system guardrail');
         }
 
         return null;
@@ -206,7 +208,7 @@ export class GuardrailLoader {
             if (err.code === 'ENOENT') {
                 logger.info('No GUARDRAIL.md found in bootstrap dir, using defaults');
             } else {
-                logger.warn(`Failed to load GUARDRAIL.md: ${err.message}`);
+                throw Error('Cannot verify file guardrail');
             }
             return { ...DEFAULTS };
         }

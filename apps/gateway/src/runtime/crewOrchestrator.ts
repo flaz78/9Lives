@@ -377,6 +377,7 @@ async function runMember(
     const toolOutputs: MemberToolOutput[] = [];
 
     const response = await runLive({
+        approver: opts.approver,
         signal: opts.signal,
         causeId: opts.causeId,
         liveId: member.id,

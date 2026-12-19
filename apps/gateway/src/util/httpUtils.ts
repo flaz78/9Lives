@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flavio Cerato
 import https from 'https';
 import http from 'http';
-import { logger } from './logger.js';
+import { pinned, sameOriginRedirect } from './egress.js';
 
 export interface FetchResult {
     html: string;
@@ -9,7 +9,8 @@ export interface FetchResult {
     statusCode: number;
 }
 
-export const fetchHtml = (url: string, maxRedirects = 5): Promise<FetchResult> => {
+export const fetchHtml = async (url: string, maxRedirects = 5, signal?:AbortSignal): Promise<FetchResult> => {
+    const route = await pinned(url,[new URL(url).hostname]);
     return new Promise((resolve, reject) => {
         if (maxRedirects <= 0) {
             reject(new Error('Too many redirects'));
@@ -18,6 +19,7 @@ export const fetchHtml = (url: string, maxRedirects = 5): Promise<FetchResult> =
 
         const client = url.startsWith('https') ? https : http;
         const options = {
+            ...route, signal,
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
                 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
@@ -28,16 +30,17 @@ export const fetchHtml = (url: string, maxRedirects = 5): Promise<FetchResult> =
 
         const request = client.get(url, options, (res: any) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-                const nextUrl = res.headers.location.startsWith('http')
-                    ? res.headers.location
-                    : new URL(res.headers.location, url).href;
-                logger.info(`HTTP: following redirect to ${nextUrl}`);
-                resolve(fetchHtml(nextUrl, maxRedirects - 1));
+                res.resume();
+                try { resolve(fetchHtml(sameOriginRedirect(url,res.headers.location), maxRedirects-1,signal)); }
+                catch (error) { reject(error); }
                 return;
             }
 
             let data = '';
-            res.on('data', (chunk: any) => data += chunk);
+            res.on('data', (chunk: any) => {
+                data += chunk;
+                if (data.length > 2000000) request.destroy(Error('Response too large'));
+            });
             res.on('end', () => resolve({ html: data, finalUrl: url, statusCode: res.statusCode || 0 }));
         });
 

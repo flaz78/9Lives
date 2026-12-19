@@ -1,0 +1,24 @@
+services:
+  gateway:
+    environment:
+      STORAGE_WORKER: "1"
+    volumes:
+      - worker-ipc:/ipc:ro
+    depends_on:
+      storage-worker:
+        condition: service_started
+  storage-worker:
+    build: ./tools/storage-worker
+    network_mode: none
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 12
+    mem_limit: 96m
+    cpus: 0.5
+    volumes:
+      - worker-ipc:/ipc
+      - ./workspace/storage:/storage
+volumes:
+  worker-ipc: {}

@@ -18,13 +18,12 @@ toolRegistry.register({
     sideEffecting: false,
     handler: async (ctx, input) => {
         const { query } = input;
-        logger.info(`Search: performing DuckDuckGo search for "${query}"`);
 
         const url = `https://duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
 
         try {
-            const { html, finalUrl } = await fetchHtml(url);
-            logger.info(`Search: received HTML response from ${finalUrl} (${html.length} bytes)`);
+            const { html, finalUrl } = await fetchHtml(url,5,ctx.signal);
+
 
             const results: any[] = [];
 
@@ -85,7 +84,7 @@ toolRegistry.register({
 
             return { results };
         } catch (err: any) {
-            logger.error(`Search error for query "${query}"`, err);
+
             throw new Error(`DuckDuckGo search error: ${err.message}`);
         }
     }
