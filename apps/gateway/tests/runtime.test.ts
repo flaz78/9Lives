@@ -148,7 +148,15 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
                         assert(!await decide('owner','s',nonce,true));
                         return;
                     }
-                    assert(await decide('owner','s',nonce,action!=='deny'));
+                    if(action==='approve'){
+                        const sibling=await query(`INSERT INTO harness_approvals
+                            (nonce,principal_hash,scope_hash,run_id,invocation,tool,args_hash,policy_hash,status)
+                            SELECT gen_random_uuid(),principal_hash,scope_hash,run_id,gen_random_uuid(),tool,args_hash,policy_hash,'pending'
+                            FROM harness_approvals WHERE nonce=$1 RETURNING nonce`,[nonce]);
+                        assert(!await decide('owner','s',nonce,true,true));
+                        assert(await decide('owner','s',sibling.rows[0].nonce,false));
+                    }
+                    assert(await decide('owner','s',nonce,action!=='deny',action==='approve'));
                     assert(!await decide('owner','s',nonce,true));
                     if (action==='policy') policy.assigned=false;
                     if (action==='arguments') input.confirm=false;

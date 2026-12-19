@@ -1,5 +1,6 @@
 import { authenticated } from '../../ws/authenticated.js';
-import { decide, type Notice } from '../../runtime/approvals.js';
+import type { Notice } from '../../runtime/approvals.js';
+import {decisions,privateOwner} from './decisions.js';
 // Copyright (c) 2026 Flavio Cerato
 import TelegramBot from 'node-telegram-bot-api';
 import fs from 'node:fs/promises';
@@ -260,6 +261,15 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                 ? config.whitelist.split(/[,\s]+/).filter((s: string) => s.trim().length > 0)
                 : [];
 
+            const authorized=async(chat:string)=>{
+                if(bots.get(config.id)!==bot)return false;
+                const fresh=await query("SELECT ciphertext FROM secrets WHERE key='telegram.bots'");
+                if(!fresh.rows.length)return false;
+                const current=JSON.parse(decrypt(fresh.rows[0].ciphertext)).find((b:any)=>b.id===config.id);
+                return current?.token===config.token && !!current?.whitelist?.split(/[,\s]+/).includes(chat);
+            };
+            const actions=decisions(bot,config.id,authorized);
+            bot.on('callback_query',q=>void actions.callback(q).catch(()=>logger.warn('Telegram callback failed')));
             bot.on('message', async (msg: any) => {
                 // DEBUG: Reload whitelist from DB to be absolutely sure it's fresh
                 let numericApprovers: string[] = [];
@@ -308,12 +318,12 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                 }
 
                 const principal = JSON.stringify(['telegram',config.id,chatId]);
-                const canApprove = msg.chat.type === 'private' && msg.from?.id?.toString() === chatId &&
-                    numericApprovers.includes(chatId) && !msg.forward_origin && !msg.forward_date;
-                const decision = /^\/(approve|deny) ([a-f0-9-]{36})$/.exec(text);
-                if (decision) {
-                    const accepted = canApprove && await decide(principal,principal,decision[2],decision[1]==='approve');
-                    await bot.sendMessage(chatId,accepted ? 'Decisione registrata.' : 'Richiesta non valida o scaduta.');
+                const canApprove=privateOwner(msg,msg.from,numericApprovers);
+                try {
+                    if(await actions.command(msg,canApprove))return;
+                } catch {
+                    logger.warn('Telegram approval failed');
+                    await bot.sendMessage(chatId,'Verifica non riuscita. Controlla lo stato della richiesta.').catch(()=>{});
                     return;
                 }
                 if (text.startsWith('/')) {
@@ -356,9 +366,10 @@ export async function startTelegramAdapter(wss: WebSocketServer) {
                 let fullText = '';
                 try {
                     const baseRunOptions = {
-                        approver: canApprove ? {principal,scope:principal,notify:async (n:Notice)=>{
-                            await bot.sendMessage(chatId,`Autorizzare ${n.tool} una volta? ${n.fingerprint}\n/approve ${n.nonce}\n/deny ${n.nonce}`);
-                        }} : undefined,
+                        approver: canApprove ? {principal,scope:principal,
+                            notify:(n:Notice)=>actions.notify(chatId,n),
+                            autoResearch:async()=>process.env.TELEGRAM_AUTO_RESEARCH_BOT===config.id && await authorized(chatId)
+                        } : undefined,
                         sessionKey,
                         userMessage: finalUserMessage,
                         channelContext: { chatId, botId: config.id, attachments },

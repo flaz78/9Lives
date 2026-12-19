@@ -9,6 +9,7 @@ import type { GuardrailDefinition } from './guardrailLoader.js';
 
 const local = new Set(['mcp.liveCapabilities','chat.clearMemory','job.list','job.create','job.update','job.delete','whatsapp.getStatus']);
 const remote = new Map([
+    ['searxng.search',['searxng']],
     ['browser.extractText',[]],['search.duckduckgo',['duckduckgo.com']],['reddit.search',['www.reddit.com']],
     ...['search','getTrack','getAlbum','getArtist'].map(x =>
         ['spotify.'+x,['api.spotify.com','accounts.spotify.com']] as [string,string[]])
@@ -23,6 +24,12 @@ export function valid(schema:any, args:any) {
     return Object.entries(args).every(([key,v])=>{
         if (!Object.hasOwn(schema.properties,key)) return false;
         const field = schema.properties[key];
+        if (field.type === 'integer') {
+            return Object.keys(field).every(k=>['type','description','default','minimum','maximum'].includes(k))
+                && typeof v === 'number' && Number.isSafeInteger(v)
+                && Number.isSafeInteger(field.minimum) && Number.isSafeInteger(field.maximum)
+                && v >= field.minimum && v <= field.maximum;
+        }
         if (Object.keys(field).some(k=>!['type','description','default','enum'].includes(k))) return false;
         return ['string','boolean','number'].includes(field.type) && typeof v === field.type &&
             (typeof v !== 'number' || Number.isFinite(v)) && (!field.enum || field.enum.includes(v));
@@ -30,9 +37,10 @@ export function valid(schema:any, args:any) {
 }
 
 type Snapshot = {guard:GuardrailDefinition, assigned:boolean, profile:string, grants:string[]};
-export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Snapshot) {
+export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Snapshot,autoResearch=false) {
     const {name} = tool;
     if (!policy.assigned || !valid(tool.inputSchema,args)) return 'deny';
+    if (name === 'searxng.search' && (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 1024)) return 'deny';
     const storage = ['filesystem.list','filesystem.saveFile','filesystem.deleteFile','filesystem.renameFile'].includes(name);
     if (!local.has(name) && !remote.has(name) && !(storage && process.env.STORAGE_WORKER === '1')) return 'isolation';
     if (name === 'browser.extractText') {
@@ -56,11 +64,14 @@ export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Sna
     const check = guard.checkToolCall(name,args);
     if (!check.allowed) return 'deny';
     for (const host of remote.get(name) ?? []) {
-        if (!new GuardrailEnforcer(policy.guard).checkToolCall(name,{url:'https://'+host+'/'}).allowed) return 'deny';
+        const url=name==='searxng.search'?'http://searxng:8080/search':'https://'+host+'/';
+        if (!new GuardrailEnforcer(policy.guard).checkToolCall(name,{url}).allowed) return 'deny';
     }
     const sensitive = tool.sideEffecting || remote.has(name);
     if (!['read-only','supervised','autonomous'].includes(policy.profile)) return 'deny';
     if (policy.profile === 'read-only' && sensitive) return 'deny';
+    if (autoResearch && policy.profile==='supervised' && !tool.sideEffecting && !check.requiresConfirmation &&
+        (name==='searxng.search' || name==='browser.extractText')) return 'allow';
     if (check.requiresConfirmation || sensitive &&
         !(policy.profile === 'autonomous' && policy.grants.includes(name))) return 'ask';
     return 'allow';
@@ -70,7 +81,9 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
     load:()=>Promise<Snapshot>, approver?:Approver) {
     const blocked = {error:'Action denied',guardrail_blocked:true};
     const before = await load();
-    const mode = evaluate(tool,args,ctx,before);
+    let mode = evaluate(tool,args,ctx,before);
+    if (mode==='ask' && (tool.name==='searxng.search'||tool.name==='browser.extractText') &&
+        await approver?.autoResearch?.()) mode=evaluate(tool,args,ctx,before,true);
     if (mode === 'isolation') return {error:'Isolated worker required',guardrail_blocked:true};
     if (mode === 'deny') return blocked;
     const invocation = randomUUID();
@@ -80,7 +93,7 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
         policy:digest(JSON.stringify(policy))
     });
     if (mode === 'ask') {
-        if (!approver) return blocked;
+        if (!approver) return {...blocked,reason:'Approval unavailable. Use an authorized private session. Do not retry.'};
         const nonce = await request(approver,bind(before),control.signal);
         if (!nonce) return blocked;
         const current = await load();

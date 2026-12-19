@@ -4,16 +4,19 @@ import { query } from '../storage/pg/pool.js';
 import { digest } from './runStore.js';
 
 export type Notice = {nonce:string, tool:string, scope:string, fingerprint:string};
-export type Approver = {principal:string, scope:string, notify:(notice:Notice)=>Promise<void>};
+export type Approver = {principal:string, scope:string, notify:(notice:Notice)=>Promise<void>,
+    autoResearch?:()=>Promise<boolean>};
 export type Binding = {run:string, invocation:string, tool:string, args:string, policy:string};
 
-export async function decide(principal:string, scope:string, nonce:string, approve:boolean) {
+export async function decide(principal:string, scope:string, nonce:string, approve:boolean, onlyPending=false) {
     if (!principal || !scope || typeof approve !== 'boolean' || !/^[a-f0-9-]{36}$/.test(nonce)) return false;
     const r = await query(`UPDATE harness_approvals SET status=$4,decided_at=now()
         WHERE principal_hash=$1 AND scope_hash=$2 AND nonce=$3 AND status='pending'
+        AND (NOT $5::boolean OR 1=(SELECT count(*) FROM harness_approvals a
+            WHERE a.principal_hash=$1 AND a.scope_hash=$2 AND a.status='pending' AND a.expires_at>now()))
         AND expires_at>now() AND EXISTS (SELECT 1 FROM harness_runs WHERE id=run_id
         AND state='running' AND lease_until>now())`,
-        [digest(principal),digest(scope),nonce,approve?'approved':'denied']);
+        [digest(principal),digest(scope),nonce,approve?'approved':'denied',onlyPending]);
     return r.rowCount === 1;
 }
 
