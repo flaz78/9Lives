@@ -1,3 +1,5 @@
+import {surface} from '../surface.js';
+import {cat,type Look} from '../cats.js';
 import { newUuid } from '../newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
@@ -17,12 +19,20 @@ export class ChatView extends LitElement {
   @state() private messages: Array<{ role: string, text: string, sessionKey?: string, attachments?: PendingFile[] }> = [];
   @state() private userInput = '';
   @state() private lives: any[] = [];
+  @property() initialLive='';
   @state() private selectedLiveId = '';
 
   @state() private loading = false;
   @state() private pendingFiles: PendingFile[] = [];
   private sessionKeys = new Map<string, string>();
 
+  @state() private looks=new Map<string,Look>();
+  private async getLooks(){
+    try{
+      const rows=await this.ws.request('avatar.list',{});
+      this.looks=new Map(rows.map((r:any)=>[r.live_id,r]));
+    }catch{this.looks=new Map();}
+  }
   static styles = [iconStyles, css`
     :host { display: flex; flex-direction: column; height: 100%; gap: 1rem; }
 
@@ -209,35 +219,74 @@ export class ChatView extends LitElement {
       padding: 0 0.2rem;
     }
     .pending-file .remove-file:hover { color: #ff4444; }
-  `];
+    .chat-container{background:linear-gradient(155deg,#171c30,#101421);border-radius:20px;min-height:0}
+    .header{flex-wrap:wrap;gap:8px}.header select{flex:1;min-width:100px;max-width:100%}
+    .message{overflow-wrap:anywhere;line-height:1.55;border-radius:17px}
+    .message.user{background:#5043ad}
+    .input-area{background:#151928}
+    .input-row input{min-width:0}
+    .input-row button{min-height:44px}
+    .input-row .btn-send{background:#b4aaff;color:#171731}
+    .empty{margin:auto;text-align:center;color:#b8c5de}
+    .empty b{display:block;color:white;font-size:24px;margin:12px}
+    @media(max-width:600px){.messages,.input-area{padding:10px}.header label{display:none}.message{max-width:94%}}
+  `,surface];
 
   async firstUpdated() {
+    void this.getLooks();
     await this.loadLives();
+    void this.ws.request('crew.list').then((rows:any[])=>this.crews=rows).catch(()=>{});
+    if(this.isConnected)this.ws.on('run.started',this.started);
 
-    this.ws.on('chat.delta', (data: any) => {
-      this.handleDelta(data);
-    });
+    if(!this.isConnected)return;
+    this.ws.on('chat.delta', this.onDelta);
 
-    this.ws.on('chat.final', (data: any) => {
-      this.loading = false;
-      this.requestUpdate();
-    });
-
-    this.ws.on('chat.error', (data: any) => {
-      this.messages = [...this.messages, { role: 'assistant', text: `Error: ${data.message}` }];
-      this.loading = false;
-    });
-
+    this.ws.on('chat.final',this.onFinal);
+    this.ws.on('chat.error',this.onError);
     if (this.selectedLiveId) {
       await this.loadHistory(this.selectedLiveId);
     }
+  }
+
+  private onDelta=(data:any)=>{if(data.sessionKey===this.sessionKeys.get(this.selectedLiveId))this.handleDelta(data);};
+  @state() private run='';
+  @state() private crews:{id:string,name:string}[]=[];
+  @state() private operations:string[]=[];
+  private async inspect(){
+    try{
+      const id=this.run;
+      const result=await this.ws.request('observatory.read',{id});
+      if(this.run===id)this.operations=result.events.map((e:any)=>[e.seq,e.state,e.phase,e.tool].filter(Boolean).join(' · '));
+    }catch{this.operations=['Run details unavailable'];}
+  }
+  private ticket='';
+  private requestId='';
+  private started=(data:any)=>{if(data.requestId===this.requestId)this.run=data.id;};
+  private async stop(){
+    try{
+      const r=await this.ws.request('run.cancel',{id:this.run,ticket:this.ticket});
+      if(!r.accepted)this.run='';
+    }catch{this.run='';}
+  }
+  private onFinal=(data:any)=>{if(data.sessionKey===this.sessionKeys.get(this.selectedLiveId))this.loading=false;};
+  private onError=(data:any)=>{
+    if(data.sessionKey!==this.sessionKeys.get(this.selectedLiveId))return;
+    this.messages=[...this.messages,{role:'assistant',text:data.message==='aborted'?'Run cancelled':'Error: '+data.message}];
+    this.loading=false;
+  };
+  disconnectedCallback(){
+    super.disconnectedCallback();
+    this.ws.off('run.started',this.started);
+    this.ws.off('chat.delta',this.onDelta);
+    this.ws.off('chat.final',this.onFinal);
+    this.ws.off('chat.error',this.onError);
   }
 
   async loadLives() {
     try {
       this.lives = await this.ws.request('live.list');
       if (this.lives.length > 0) {
-        this.selectedLiveId = this.lives[0].id;
+        this.selectedLiveId = this.lives.find(l=>l.id===this.initialLive)?.id || this.lives[0].id;
       }
     } catch (e) {
       console.error(e);
@@ -263,6 +312,7 @@ export class ChatView extends LitElement {
         sessionKey,
         limit: 20
       });
+      if(this.selectedLiveId!==liveId || this.loading)return;
       this.messages = (history || []).map((item: any) => ({
         role: item.role,
         text: item.content,
@@ -270,13 +320,14 @@ export class ChatView extends LitElement {
       }));
     } catch (e) {
       console.error(e);
-      this.messages = [];
+      if(this.selectedLiveId===liveId && !this.loading)this.messages = [];
     }
   }
 
   private async onLiveChange(e: Event) {
     const target = e.target as HTMLSelectElement;
     this.selectedLiveId = target.value;
+    this.run='';this.operations=[];this.pendingFiles=[];this.messages=[];
     this.loading = false;
     await this.loadHistory(this.selectedLiveId);
   }
@@ -343,17 +394,22 @@ export class ChatView extends LitElement {
   render() {
     return html`
       <div class="header">
-        <label>Agent:</label>
-        <select .value=${this.selectedLiveId} @change=${(e: Event) => this.onLiveChange(e)}>
-          ${this.lives.map(l => html`<option value=${l.id}>${l.name}</option>`)}
+        ${cat(this.selectedLiveId,this.looks.get(this.selectedLiveId),44)}
+        <select aria-label="Live" ?disabled=${this.loading} .value=${this.selectedLiveId} @change=${(e: Event) => this.onLiveChange(e)}>
+          ${this.lives.map(l => html`<option ?selected=${l.id===this.selectedLiveId} value=${l.id}>${l.name}</option>`)}
         </select>
+        ${this.crews.length?html`<select aria-label="Chat with Crew" ?disabled=${this.loading} @change=${(e:Event)=>{
+          const id=(e.target as HTMLSelectElement).value;
+          if(id)this.dispatchEvent(new CustomEvent('navigate',{bubbles:true,composed:true,detail:{view:'crews',id}}));
+        }}><option value="">Crew…</option>${this.crews.map(c=>html`<option value=${c.id}>${c.name}</option>`)}</select>`:''}
         <button class="secondary" @click=${() => this.clearMemory()} ?disabled=${this.loading || !this.selectedLiveId}>
           Clear Memory
         </button>
       </div>
 
       <div class="chat-container">
-        <div class="messages">
+        <div class="messages" role="log">
+          ${!this.messages.length?html`<div class="empty">✦<b>${this.lives.find(l=>l.id===this.selectedLiveId)?.name||'Choose a Live'}</b>Send a message or attach a file to begin.</div>`:''}
           ${this.messages.map(m => html`
             <div class="message ${m.role}">
               ${m.text}
@@ -371,6 +427,9 @@ export class ChatView extends LitElement {
         </div>
 
         <div class="input-area">
+          ${this.run?html`<details style="max-height:18vh;overflow:auto" @toggle=${(e:Event)=>{if((e.target as HTMLDetailsElement).open)void this.inspect();}}>
+          <summary>Run details</summary>${this.operations.map(op=>html`<div>${op}</div>`)}</details>`:''}
+          ${this.loading?html`<small role="status">Working · waiting for a response or approval…</small>${this.run?html`<button class="secondary" @click=${this.stop}>Stop</button>`:''}`:''}
           ${this.pendingFiles.length > 0 ? html`
             <div class="pending-files">
               ${this.pendingFiles.map((f, i) => html`
@@ -435,12 +494,17 @@ export class ChatView extends LitElement {
         fileSize: f.size
       }));
 
+      this.run='';
+      this.operations=[];
+      this.ticket=newUuid();
+      this.requestId=newUuid();
       await this.ws.request('chat.send', {
+        replayTicket:this.ticket,
         message: text,
         liveId: this.selectedLiveId,
         sessionKey,
         ...(attachments.length > 0 ? { attachments } : {})
-      });
+      },this.requestId);
     } catch (err: any) {
       this.messages = [...this.messages, { role: 'assistant', text: `Error: ${err.message || err}` }];
       this.loading = false;

@@ -50,6 +50,7 @@ export class WsClient {
                 // Reject all pending requests
                 this.pendingRequests.forEach(({ reject }) => reject('Connection closed'));
                 this.pendingRequests.clear();
+                this.eventListeners.get('connection.closed')?.forEach(fn=>fn({}));
             };
         });
     }
@@ -83,13 +84,13 @@ export class WsClient {
         }
     }
 
-    request(method: string, params: any = {}): Promise<any> {
+    request(method: string, params: any = {}, requestId?:string): Promise<any> {
         return new Promise((resolve, reject) => {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 reject('WebSocket not connected');
                 return;
             }
-            const id = newUuid();
+            const id = requestId ?? newUuid();
             this.pendingRequests.set(id, { resolve, reject });
             this.ws.send(JSON.stringify({ type: 'req', id, method, params }));
         });

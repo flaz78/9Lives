@@ -1,3 +1,4 @@
+import {surface} from '../surface.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -222,18 +223,29 @@ export class ConnectorsView extends LitElement {
     .success { color: #34d399; font-size: 0.82rem; }
     .err { color: #f87171; font-size: 0.82rem; }
     .divider { border: none; border-top: 1px solid #2a2a4a; }
-  `];
+  `,surface];
 
+  private subscriptions:Array<()=>void>=[];
+  private listen(event:string,callback:(data:any)=>void){
+    if(!this.isConnected)return;
+    const client=this.ws;
+    client.on(event,callback);
+    this.subscriptions.push(()=>client.off(event,callback));
+  }
+  disconnectedCallback(){
+    super.disconnectedCallback();
+    this.subscriptions.splice(0).forEach(off=>off());
+  }
   async firstUpdated() {
     await this.loadSavedKeys();
 
     // Subscribe to WhatsApp real-time events
-    this.ws.on('whatsapp.qr', (data: any) => {
+    this.listen('whatsapp.qr', (data: any) => {
       this.whatsAppQR = data.qr;
       this.whatsAppStatus = 'qr';
       this.requestUpdate();
     });
-    this.ws.on('whatsapp.status', (data: any) => {
+    this.listen('whatsapp.status', (data: any) => {
       this.whatsAppStatus = data.status;
       if (data.status === 'connected') {
         this.whatsAppUser = data.user ?? null;
@@ -268,7 +280,7 @@ export class ConnectorsView extends LitElement {
     } catch { /* not available */ }
 
     // Listen for OAuth completion event (the HTTP callback emits it)
-    this.ws.on('googledrive.auth_complete', () => {
+    this.listen('googledrive.auth_complete', () => {
       this.driveAuthorized  = true;
       this.driveAuthWaiting = false;
       this.driveAuthUrl     = null;
@@ -939,7 +951,7 @@ export class ConnectorsView extends LitElement {
           ${this.driveAuthError ? html`<div class="err">${msi(ICONS.cross)} ${this.driveAuthError}</div>` : ''}
 
           <details style="margin-top: 0.25rem;">
-            <summary style="font-size: 0.78rem; color: #666; cursor: pointer;">How to get Client ID and Secret ${msi(ICONS.caret)}</summary>
+            <summary style="font-size: 0.78rem; color: #b6c4df; cursor: pointer;">How to get Client ID and Secret ${msi(ICONS.caret)}</summary>
             <ol style="font-size: 0.78rem; color: #888; line-height: 1.8; margin: 0.5rem 0 0 1rem; padding: 0;">
               <li>Vai su <a href="https://console.cloud.google.com" target="_blank" style="color:#6366f1">console.cloud.google.com</a></li>
               <li>Crea un nuovo progetto (o selezionane uno esistente)</li>

@@ -1,3 +1,4 @@
+import './views/dashboard-view.js';
 import './views/observatory-view.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
@@ -15,7 +16,30 @@ const TOKEN_KEY = '9lives_token';
 
 @customElement('app-root')
 export class AppRoot extends LitElement {
-  @state() private currentView = 'chat';
+  @state() private currentView = 'home';
+  @state() private menu=false;
+  @state() private theme=localStorage.getItem('9lives-theme')||'dark';
+  @state() private compact=localStorage.getItem('9lives-compact')==='1';
+  private media=matchMedia('(prefers-color-scheme: light)');
+  private sync=()=>{
+    this.dataset.theme=this.theme==='system'?(this.media.matches?'light':'dark'):this.theme;
+    this.toggleAttribute('compact',this.compact);
+  };
+  disconnectedCallback(){
+    this.media.removeEventListener('change',this.sync);
+    super.disconnectedCallback();
+  }
+  private live='';
+  private navigate(view:string,live=''){
+    this.live=live;
+    this.currentView=view;
+    this.menu=false;
+    void this.updateComplete.then(()=>{
+      const main=this.shadowRoot?.querySelector('main');
+      main?.scrollTo(0,0);
+      main?.focus();
+    });
+  }
   @state() private connected = false;
   @state() private connecting = false;
   @state() private connError = '';
@@ -101,10 +125,48 @@ export class AppRoot extends LitElement {
     .spacer { flex: 1; }
     .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #34d399; }
     main { flex: 1; overflow: auto; padding: 1.5rem; }
+    :host{height:100dvh;background:#0b0e18;color:#edf0fa;--rail:210px}
+    nav{position:fixed;inset:0 auto 0 0;width:var(--rail);box-sizing:border-box;flex-direction:column;align-items:stretch;background:#111522;padding:18px 14px;overflow:auto;z-index:4;border-right:1px solid #252a3d}
+    .logo{margin:0 0 24px;color:white;font-size:21px;letter-spacing:-.7px}
+    nav button{gap:13px;border-radius:11px;font-size:14px}
+    nav button.active{background:#28274b;color:#c5bfff;box-shadow:inset 3px 0 #9c92ff}
+    .conn-dot{display:inline-block;margin-right:8px}
+    footer{padding:14px;color:#b1bbd1;font-size:12px}
+    main,section[role=group],span[role=alert]{margin-left:var(--rail);outline:none}
+    main{padding:clamp(16px,3vw,44px);min-height:0}
+    .mobile,.veil,.close{display:none}
+    button{cursor:pointer}
+    button:focus-visible{outline:2px solid #7af7da;outline-offset:2px}
+    .mobile button,section button{background:#252943;border:1px solid #555b80;color:white;border-radius:10px;padding:10px 16px;min-height:44px}
+    section{overflow-wrap:anywhere;overflow:auto;max-height:28vh}
+    @media(max-width:980px){
+      :host{--rail:0px}
+      .mobile{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:#111522}
+      nav{display:none;width:min(280px,86vw)}
+      nav.open,.close{display:flex}
+      .veil{display:block;position:fixed;inset:0;background:#030511bb;z-index:3;border:0}
+      .logo{margin-bottom:6px}
+      main{padding:14px}
+    }
+    :host{--ink:#edf0fa;--muted:#b3bed7;--field:#101422;--panel:#161b2a;--line:#343c55;--gap:16px;--radius:16px;--focus:#80efd5}
+    :host([compact]){--gap:8px;--radius:9px}
+    :host([compact]) main{padding:12px}
+    :host([data-theme=light]){background:#f4f5fb;color:#24253c;--ink:#21263e;--muted:#434661;--field:#fff;--line:#c8ccda;--panel:white;--focus:#5445ad}
+    :host([data-theme=light]) .login-card,:host([data-theme=light]) section{color:white}
+    nav select{background:#1b2234;color:white;border:1px solid #444d68;min-height:44px;border-radius:10px;padding:8px}
+    @media(min-width:981px){
+      :host([compact]){--rail:104px}
+      :host([compact]) nav{padding:8px}
+      :host([compact]) nav button{flex-direction:column;justify-content:center;gap:3px;font-size:12px}
+      :host([compact]) .logo{font-size:0}
+      :host([compact]) footer{display:none}
+    }
+    @media(max-width:980px){main{padding-bottom:max(14px,env(safe-area-inset-bottom))}}
   `];
 
   connectedCallback() {
     super.connectedCallback();
+    this.sync();this.media.addEventListener('change',this.sync);
     const saved = localStorage.getItem(TOKEN_KEY);
     if (saved) {
       this.tokenInput = saved;
@@ -130,6 +192,11 @@ export class AppRoot extends LitElement {
       this.ws.on('approval.request', (notice:any) => {
         this.approvals = [...this.approvals, notice];
         setTimeout(()=>{ this.approvals = this.approvals.filter(a=>a !== notice); },120000);
+      });
+      const client=this.ws;
+      client.on('connection.closed',()=>{
+        if(this.ws!==client)return;
+        this.connected=false;this.approvals=[];this.connError='Disconnected. Reconnect to check run status.';
       });
       this.connected = true;
     } catch (e: any) {
@@ -174,24 +241,36 @@ export class AppRoot extends LitElement {
 
   renderShell() {
     const tabs = [
+      {id:'home',label:'Home',icon:()=>html`<span aria-hidden="true">⌂</span>`},
       { id: 'chat',       label: 'Chat',       icon: iconChat },
       { id: 'lives',      label: 'Lives',      icon: iconBolt },
       { id: 'crews',      label: 'Crews',      icon: iconGroup },
       { id: 'skills',     label: 'Skills',     icon: iconBuild },
       { id: 'connectors', label: 'Connectors', icon: iconHub },
       { id: 'observatory',label: 'Observatory',icon: iconBolt },
+      {id:'calendar',label:'Job calendar',icon:()=>html`▦`},
+      {id:'memory',label:'Memory',icon:()=>html`◎`},
+      {id:'approvals',label:'Approvals '+(this.approvals.length||''),icon:()=>html`◇`},
+      {id:'monitor',label:'System',icon:()=>html`◴`},
       { id: 'settings',   label: 'Settings',   icon: iconSettings },
     ];
     return html`
-      <nav>
+      <div class="mobile"><button aria-expanded=${this.menu} @click=${()=>{this.menu=!this.menu;if(this.menu)void this.updateComplete.then(()=>this.shadowRoot?.querySelector<HTMLButtonElement>('.close')?.focus());}}>☰ Menu</button><b>9Lives</b><i class="conn-dot"></i></div>
+      ${this.menu?html`<button class="veil" aria-label="Dismiss" @click=${()=>this.menu=false}></button>`:''}
+      <nav class=${this.menu?'open':''} @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape'){this.menu=false;this.shadowRoot?.querySelector<HTMLButtonElement>(".mobile button")?.focus();}}}>
+        <button class="close" @click=${()=>this.menu=false}>× Close</button>
         <span class="logo"><img src="logo.png" alt="Logo"/>9Lives</span>
         ${tabs.map(t => html`
-          <button class="${this.currentView === t.id ? 'active' : ''}" @click=${() => this.currentView = t.id}>
+          <button class="${this.currentView === t.id ? 'active' : ''}" aria-current=${this.currentView===t.id?'page':'false'} @click=${() => this.navigate(t.id)}>
             ${t.icon()} ${t.label}
           </button>
         `)}
         <div class="spacer"></div>
-        <div class="conn-dot" title="Connected"></div>
+        <button aria-pressed=${this.compact} @click=${()=>{this.compact=!this.compact;localStorage.setItem('9lives-compact',this.compact?'1':'0');this.sync();}}>${this.compact?'Expand':'Compact'}</button>
+        <select aria-label="Theme" @change=${(e:Event)=>{this.theme=(e.target as HTMLSelectElement).value;localStorage.setItem('9lives-theme',this.theme);this.sync();}}>
+          ${['dark','light','system'].map(t=>html`<option value=${t} ?selected=${this.theme===t}>${t}</option>`)}
+        </select>
+        <footer><i class="conn-dot"></i>Gateway connected</footer>
       </nav>
       ${this.approvals.map(a=>html`
         <section role="group" aria-label="Tool approval">
@@ -200,16 +279,19 @@ export class AppRoot extends LitElement {
           <button @click=${()=>this.decide(a.nonce,a.scope,true)}>Approve</button>
         </section>`)}
       <span role="alert">${this.decisionError}</span>
-      <main>${this.renderView()}</main>
+      <main tabindex="-1" @navigate=${(e:CustomEvent)=>this.navigate(e.detail.view,e.detail.id)}>${this.renderView()}</main>
     `;
   }
 
   renderView() {
       switch (this.currentView) {
         case 'observatory': return html`<observatory-view .ws=${this.ws}></observatory-view>`;
-        case 'chat': return html`<chat-view       .ws=${this.ws}></chat-view>`;
+        case 'approvals': return html`<h1>Approval center</h1><p>${this.approvals.length} pending on this connection · Requests expire after two minutes.</p><p>Use the banners above to allow once or deny. Review past decisions in Observatory.</p>`;
+        case 'home': case 'monitor': case 'memory': case 'calendar':
+          return html`<dashboard-view .page=${this.currentView} .ws=${this.ws}></dashboard-view>`;
+        case 'chat': return html`<chat-view .initialLive=${this.live}       .ws=${this.ws}></chat-view>`;
         case 'lives': return html`<lives-view      .ws=${this.ws}></lives-view>`;
-        case 'crews': return html`<crews-view      .ws=${this.ws}></crews-view>`;
+        case 'crews': return html`<crews-view .initialCrew=${this.live} .ws=${this.ws}></crews-view>`;
         case 'skills': return html`<skills-view     .ws=${this.ws}></skills-view>`;
         case 'connectors': return html`<connectors-view .ws=${this.ws}></connectors-view>`;
         case 'settings': return html`<settings-view   .ws=${this.ws}></settings-view>`;

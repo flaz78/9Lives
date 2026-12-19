@@ -20,3 +20,7 @@ Baseline recall succeeded 0/30 because the mock checks whether the fact reached 
 
 benchmark-first.json is the initial diagnostic series, before the final dependency pin. Its coding-ipc label used a report response as an IPC smoke check, no module creation. Its UI check ran after more than 100 executions and could not find the earlier budget failure. The final script checks the UI before the benchmark. The +20% latency alarm triggered repeat measurements. Report, multi-tool, Crew and coding p95 remain above threshold. No general speedup. Profile database round trips, approval checks and skill reloads before expanding deployment. Never remove policy checks to meet a latency target.
 UI JS 152.79 kB, gzip 35.72 kB vs 32.91 kB baseline (+8.5%, below 10% alarm). No paired UI navigation timing study.
+
+## M7 vs 7430244
+
+Run ./tools/m7-baseline.ps1 then ./tools/harness-db.ps1 -UI in the same PowerShell after building M7. Same current gateway, same temporary DB and synthetic owner on loopback. Alternate M6 and M7 in fresh Edge contexts at 1440 px, discard two warmups each, 30 measured each. Elapsed navigation start to polling detection of authenticated nav element in the DOM, excluding full data hydration. Raw m7/nav.json. Median (middle pair) / nearest rank p95 in ms 122.85 / 262.30 → 147.90 / 188.50. Landing view changed from Chat to Home. No claim of faster overall rendering. Vite JS 152.79 → 183.75 kB, gzip 35.72 → 45.19 kB (+26.5%, exceeds size alarm). Follow up with route splitting and Raspberry timing. Lint script absent.

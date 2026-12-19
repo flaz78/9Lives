@@ -142,6 +142,28 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
     }
     switch (req.method) {
+        case 'avatar.list':
+        case 'avatar.set': {
+            if (!principals.has(ws)) { err(ws,req.id,'DENIED','Private token required'); break; }
+            if (req.method==='avatar.list') {
+                ok(ws,req.id,(await query('SELECT live_id,preset,palette,accessory FROM live_avatars')).rows);
+                break;
+            }
+            const {liveId,preset,palette,accessory}=req.params??{};
+            if(typeof liveId!=='string'||![preset,palette,accessory].every(n=>Number.isInteger(n)&&n>=0&&n<=5)){
+                err(ws,req.id,'INVALID_PARAMS','Invalid avatar'); break;
+            }
+            await query(`INSERT INTO live_avatars VALUES ($1,$2,$3,$4)
+              ON CONFLICT(live_id) DO UPDATE SET preset=$2,palette=$3,accessory=$4`,[liveId,preset,palette,accessory]);
+            ok(ws,req.id,{saved:true}); break;
+        }
+        case 'dashboard.read':
+        case 'system.read': {
+            if (!principals.has(ws)) { err(ws,req.id,'DENIED','Configure a private gateway token'); break; }
+            const {dashboard,sampleSystem}=await import('../runtime/dashboard.js');
+            ok(ws,req.id,req.method==='system.read'?await sampleSystem():await dashboard(req.params?.calendar===true));
+            break;
+        }
         case 'observatory.read': {
             if (!principals.has(ws)) { err(ws,req.id,'DENIED','Configure a private gateway token'); break; }
             const id = req.params?.id;

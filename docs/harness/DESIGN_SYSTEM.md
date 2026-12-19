@@ -1,2 +1,8 @@
 # Proposed M7 tokens
 Graphite / ivory system theme, violet focus, mint success. 4px spacing scale, 12px corners, 44px main targets. Label and icon accompany state. Use keyboard accessible dialogs with focus return. Reduced motion disables idle animation. Prioritize waiting approval over running and expose all concurrent runs. Check 320/390/768/1024/1440 with keyboard, zoom and contrast tests. No assets introduced in M0.
+
+## Implemented M7
+
+Lit shadow components share surface.ts. app-root owns --panel (#161b2a / white), --ink (#edf0fa / #21263e), --muted, --line, --focus, --gap (16 or 8 px), --radius (16 or 9 px). System font, 14px body, 28–36px dashboard title. Cards group one action set with a subtle shadow. Violet selects, mint marks completion, coral marks failure. Pair color with state text, use Observatory for accessible run details. Desktop rail 210 or 104 px. At 980px or less use the menu. At 680px use single-column cards. Details reflow below the run list. Component examples in m7/Home-390.png, m7/Chat-320.png, m7/Lives-1440.png and m7/light.png.
+
+Original SVG paths in apps/control-ui/src/cats.ts drawn for 9Lives under the repository license. No third-party mascot, image request or external font. Six presets pair a color and a star, lens, headset, diamond, pen or shield. Existing Live IDs yield deterministic defaults. Cosmetic numeric indices 0 through 5 are validated on both the gateway and PostgreSQL. Only an authenticated private-token owner may save shared avatar fields. No permissions derive from identity. Pending approval raises a paw on the Home snapshot. Other states use text. Cats are static and shared styles honor reduced motion.

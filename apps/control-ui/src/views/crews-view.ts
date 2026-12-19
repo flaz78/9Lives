@@ -1,3 +1,5 @@
+import {surface,modalFocus} from '../surface.js';
+import {cat,type Look} from '../cats.js';
 import { newUuid } from '../newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
 ﻿import { LitElement, html, css } from 'lit';
@@ -57,6 +59,18 @@ export class CrewsView extends LitElement {
   @state() private newJob: JobDraft = { name: '', cronExpr: '0 9 * * *', prompt: '', startDate: '', endDate: '' };
   @state() private editingJobId: string | null = null;
 
+  @state() private looks=new Map<string,Look>();
+  private async getLooks(){
+    try{
+      const rows=await this.ws.request('avatar.list',{});
+      this.looks=new Map(rows.map((r:any)=>[r.live_id,r]));
+    }catch{this.looks=new Map();}
+  }
+  private focusDialog?:()=>void;
+  protected updated(){
+    this.focusDialog??=modalFocus(this.shadowRoot!);
+    this.focusDialog();
+  }
   static styles = [iconStyles, css`
     :host { display: block; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
@@ -85,8 +99,20 @@ export class CrewsView extends LitElement {
     .empty { font-size: 0.8rem; color: #555; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
     .run-box { background: #070710; border-radius: 8px; padding: 1rem; font-family: monospace; font-size: 0.85rem; color: #34d399; white-space: pre-wrap; min-height: 120px; border: 1px solid #1a3a2e; }
-  `];
+  `,surface];
 
+  @property() initialCrew='';
+  private subscriptions:Array<()=>void>=[];
+  private listen(event:string,callback:(data:any)=>void){
+    if(!this.isConnected)return;
+    const client=this.ws;
+    client.on(event,callback);
+    this.subscriptions.push(()=>client.off(event,callback));
+  }
+  disconnectedCallback(){
+    super.disconnectedCallback();
+    this.subscriptions.splice(0).forEach(off=>off());
+  }
   async firstUpdated() {
     await Promise.all([
       this.loadCrews(),
@@ -95,21 +121,22 @@ export class CrewsView extends LitElement {
       this.loadTelegramBots(),
     ]);
 
-    this.ws.on('chat.delta', (data: any) => {
+    if(this.initialCrew && this.crews.some(c=>c.id===this.initialCrew))void this.openRunModal(this.initialCrew);
+    this.listen('chat.delta', (data: any) => {
       if (this.runSessionKey && data.sessionKey === this.runSessionKey) {
         this.runResponse += data.delta;
         this.requestUpdate();
       }
     });
 
-    this.ws.on('chat.final', (data: any) => {
+    this.listen('chat.final', (data: any) => {
       if (this.runSessionKey && data.sessionKey === this.runSessionKey) {
         this.runResponse = data.text;
         this.requestUpdate();
       }
     });
 
-    this.ws.on('chat.error', (data: any) => {
+    this.listen('chat.error', (data: any) => {
       if (this.runSessionKey && data.sessionKey === this.runSessionKey) {
         this.runResponse += `\n[ERROR]: ${data.message}`;
         this.requestUpdate();
@@ -130,6 +157,7 @@ export class CrewsView extends LitElement {
   }
 
   async loadLives() {
+    void this.getLooks();
     try {
       const lives = await this.ws.request('live.list');
       this.lives = lives.map((live: any) => ({ id: live.id, name: live.name }));
@@ -245,6 +273,17 @@ export class CrewsView extends LitElement {
     this.editingCrew.member_live_ids = current.includes(liveId)
       ? current.filter((item) => item !== liveId)
       : [...current, liveId];
+    this.requestUpdate();
+  }
+
+  private dragged='';
+  private dropMember(target:string){
+    const members=this.editingCrew?.member_live_ids;
+    if(!members || !members.includes(this.dragged) || !members.includes(target))return;
+    const index=members.indexOf(target);
+    members.splice(members.indexOf(this.dragged),1);
+    members.splice(index,0,this.dragged);
+    this.dragged='';
     this.requestUpdate();
   }
 
@@ -521,7 +560,7 @@ export class CrewsView extends LitElement {
               ${this.telegramBots.map((bot) => {
                 const channelId = `telegram:${bot.id}`;
                 return html`
-                  <div
+                  <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                     class="toggle ${selectedChannels.includes(channelId) ? 'selected' : ''}"
                     @click=${() => this.toggleChannel(channelId)}
                   >
@@ -529,7 +568,7 @@ export class CrewsView extends LitElement {
                   </div>
                 `;
               })}
-              <div
+              <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                 class="toggle ${selectedChannels.includes('whatsapp') ? 'selected' : ''}"
                 @click=${() => this.toggleChannel('whatsapp')}
               >
@@ -543,7 +582,7 @@ export class CrewsView extends LitElement {
             <label>Crew Members</label>
             <div class="toggle-list">
               ${this.lives.map((live) => html`
-                <div
+                <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                   class="toggle ${selectedMembers.includes(live.id) ? 'selected' : ''}"
                   @click=${() => this.toggleMember(live.id)}
                 >
@@ -558,11 +597,22 @@ export class CrewsView extends LitElement {
             <div class="form-group">
               <label>Member order ${crew.orchestration_mode === 'pipeline' ? '(used in pipeline)' : '(manual priority)'}</label>
               <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                ${crew.orchestration_mode==='adaptive'?html`<div style="text-align:center;border:1px solid #67619a;border-radius:12px;padding:12px">
+                <strong>Adaptive dependencies</strong>
+                <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px">
+                ${selectedMembers.slice(0,-1).map(id=>html`<div>${cat(id,this.looks.get(id),42)} ${id}<br>↓</div>`)}
+                </div>
+                <div>Final review · ${selectedMembers.at(-1)}</div>
+                <small>${selectedMembers.length>6?'Maximum 6 members':'All drafts feed the last member. Up to two drafts run together.'}</small></div>`:''}
+                <small>${crew.orchestration_mode==='pipeline'?'Pipeline order':'Roster order · routing depends on mode'} · Drag nodes or use Up / Down</small>
                 ${selectedMembers.map((memberId, index) => {
                   const member = this.lives.find((live) => live.id === memberId);
                   return html`
-                    <div style="background: #111; border: 1px solid #333; border-radius: 8px; padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
-                      <span style="color: #ddd;">${index + 1}. ${member?.name || memberId} (${memberId})</span>
+                    ${index?html`<div style="margin-left:24px;color:#b5aaff">${crew.orchestration_mode==='pipeline'?'↓':'┊'}</div>`:''}
+                    <div draggable="true" @dragstart=${()=>this.dragged=memberId} @dragend=${()=>this.dragged=''}
+                      @dragover=${(e:DragEvent)=>e.preventDefault()} @drop=${()=>this.dropMember(memberId)}
+                      style="background:#202641;border:1px solid #6866ac;border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;cursor:grab">
+                      <span style="color: #ddd;">${cat(memberId,this.looks.get(memberId),42)} ${index + 1}. ${member?.name || memberId} (${memberId})</span>
                       <span style="display: flex; gap: 0.35rem;">
                         <button class="btn-secondary" style="padding: 0.25rem 0.55rem;" @click=${() => this.moveMember(memberId, -1)} ?disabled=${index === 0}>Up</button>
                         <button class="btn-secondary" style="padding: 0.25rem 0.55rem;" @click=${() => this.moveMember(memberId, 1)} ?disabled=${index === selectedMembers.length - 1}>Down</button>

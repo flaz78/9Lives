@@ -1,4 +1,4 @@
-# 9Lives · Consegna M0–M6
+# 9Lives · Consegna M0–M7
 
 Branch feature/harness-evolution, base 96a61a2. Revisione locale su dati sintetici. Nessun deploy o push. Raccomandazione di rilascio condizionato a una prova in staging isolato.
 
@@ -38,4 +38,4 @@ Per la prova CLI seguire la preparazione in M4 e avviare ./tools/codex-fixture/t
 
 Il [benchmark](BENCHMARK.md) misura 390 campioni con provider controllato. Il fatto iniziale raggiunge il modello in 30/30 prove contro 0/30. La latenza mediana con due strumenti sale da 34,41 a 101,15 ms. Il p95 supera la soglia anche dopo ripetizione. Profilare accessi PostgreSQL e caricamento skill senza indebolire le verifiche di consenso. Ripetere sul dispositivo di destinazione.
 
-Restano da verificare Raspberry fisico, stack Compose completo, ripristino operativo, worker di produzione, modelli e canali reali e MCP esterno. Consultare [compatibilità](COMPATIBILITY.md) e [rischi](THREAT_MODEL.md). M7 esclusa.
+Restano da verificare Raspberry fisico, stack Compose completo, ripristino operativo, worker di produzione, modelli e canali reali e MCP esterno. Consultare [compatibilità](COMPATIBILITY.md) e [rischi](THREAT_MODEL.md). M7 autorizzata in seguito alla prima consegna. Vedi [report M7](reports/M7.md), [guida UI](UX_REDESIGN.md) e [confronto UI](BENCHMARK.md). La migrazione 018 aggiunge solo gli avatar. Prima di aprire la nuova Home verificare GATEWAY_TOKEN privato e mantenere invariata APP_MASTER_KEY.

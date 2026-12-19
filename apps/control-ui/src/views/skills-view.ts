@@ -1,3 +1,4 @@
+import {surface} from '../surface.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -7,12 +8,12 @@ export class SkillsView extends LitElement {
     @property({ type: Object }) ws: any;
     @state() private skills: any[] = [];
 
-    static styles = css`
+    static styles=[css`
     .skills-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
     .skill-card { background: #222; padding: 1rem; border: 1px solid #333; border-radius: 8px; }
     .skill-header { display: flex; justify-content: space-between; align-items: start; }
     .version { color: #666; font-size: 0.8rem; }
-  `;
+  `,surface];
 
     async firstUpdated() {
         await this.loadSkills();

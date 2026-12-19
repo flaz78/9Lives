@@ -16,10 +16,10 @@
       "Context Intelligence & Skill Discovery\n- Separa cronologia canonica (con retention esplicita) da finestra di contesto attiva. Non cancellare implicitamente interazioni solo perché escono dalla finestra del modello.\n- Context manager token-aware: usa tokenizer appropriato al provider o stima conservativa dichiarata; riserva token per output e tool call.\n- Compaction attivata da soglia configurabile, con checkpoint versionato e preservazione di obiettivi, vincoli, decisioni già prese, fatti con provenienza, tool result rilevanti e task pendenti. Mantieni authority dei contenuti; non trasformare dati non fidati in istruzioni di sistema.\n- Distingui working, episodic, semantic e task memory come categorie logiche; implementa soltanto ciò che è supportato da evidenze e scope. Non richiedere un vector database esterno senza necessità dimostrata.\n- Scope memoria per owner/Live/sessione/Crew; prevedi cancellazione e retention coerenti anche per summary e indici.\n- Progressive Skill Disclosure: catalogo compatto, selezione skill autorizzate, caricamento delle istruzioni e schemi quando necessari; mantieni fallback compatibile. Gestisci maiuscole/minuscole dei file secondo policy esplicita, validazione frontmatter, errori e aggiornamenti.\n- Tratta le skill installate come codice con privilegi: versioni, trust, allowlist, nessuna auto-installazione silenziosa.\n\n**AC-M3:** suite con conversazioni lunghe, fatti iniziali, preferenze, task pendenti e output tool; summary non perde invarianti critiche nelle fixture; contesto entro budget; memoria non trapassa identità; cancellazione coerente; catalogo grande riduce token in benchmark a parità di compiti; test su piccoli modelli locali se disponibili.",
       "Codex Runtime Adapter\n- Realizza prima un PoC con SDK TypeScript ufficiale o `codex exec`, a seconda delle API verificate; usa versione fissata e cattura eventi strutturati.\n- Valuta `codex app-server` per thread/start, turn/start, resume, interrupt, eventi e approvazioni. Usa protocollo documentato per la versione adottata; non inventare metodi, flag o endpoint.\n- Mappa thread ID e turn ID Codex alla run/sessione 9Lives. Gestisci restart, stream incompleto, esito failed/interrupted, timeout, cancellation, version mismatch e assenza binary.\n- Mantieni provider credentials per istanza in ambiente limitato; non passare tutte le variabili del processo. Configura directory isolata e rispetta policy condivisa. Non usare modalità di bypass delle sandbox/approvazioni.\n- Aggiungi scelta Runtime e Model Provider distinti nella configurazione Live, con capability matrix e fallback esplicito, non silenzioso.\n- Valuta compatibilità con Raspberry Pi / Jetson Orin Linux ARM64 e Node effettivamente installato; misura RAM, CPU, avvio e footprint. Non assumere che il supporto binario garantisca prestazioni accettabili.\n- Verifica Strata/Qwen con protocollo richiesto dalla versione Codex; se non compatibile, mantieni Native e documenta limite. Non costruire traduttore Responses/Chat Completions senza verifica semantica dei tool call, streaming e sicurezza.\n- Modello e servizi gestiti OpenAI non sono inclusi nella licenza OSS del harness; documenta autenticazione, costi e possibili restrizioni reali.\n\n**AC-M4:** adapter contract test su mock; PoC reale autorizzato su repository temporaneo con task read-only e modifica controllata; eventi mappati, cancellazione e stato persistente; Native non dipende da Codex; combinazioni non supportate rifiutate chiaramente. Test ARM64 reale resta NOT RUN se hardware indisponibile; nessuna dichiarazione di supporto verificato.",
       "Agent Interoperability & Adaptive Crews\n- MCP Client: discovery server autorizzati, tool catalog, schema, transport, timeout, error mapping, credenziali e lifecycle; ogni tool esterno attraversa il policy gateway. Nessuna auto-esecuzione da istruzioni dei server.\n- MCP Server: esponi soltanto skill e operazioni Live/Crew esplicitamente autorizzate (inizialmente read-only o mock). Auth, scope per principal, rate limit, isolamento tenant, auditing, operation ID; non esporre segreti o interfacce amministrative.\n- Implementa Adaptive Crew opzionale. Conserva router_only, pipeline, supervisor invariati nel comportamento previsto. Supervisor pianifica DAG o step dinamici, delega/attende, ripianifica in funzione del risultato, usa reviewer indipendente quando utile.\n- Applica budget condivisi di token, costo (se noto), tool call, tempo, numero agenti, profondità e parallelismo; nessuna delega può elevare privilegi. Evita loop, dipendenze cicliche e deadlock.\n- Parallelizza soltanto step indipendenti e compatibili con policy; serializza o coordina side effect e accessi concorrenti alle risorse.\n- ACP: usa handoff JSON conformi allo schema originale e verificabili, con artefatti referenziati e risultati osservati. ACP è un protocollo/skill di comunicazione, non un trasporto di rete: progetta messaggistica e trasporto a parte. Verifica i contratti, non assumere affidabilità delle dichiarazioni di un agente.\n- Verifier valuta il risultato con criteri di accettazione ed evidenze (test, artifact check), non solo giudizio di un altro LLM.\n\n**AC-M5:** Native e Codex possono partecipare alla stessa Crew solo in combinazioni compatibili; test DAG deterministico con parallelismo, failure, timeout e replan; limiti condivisi rispettati; schema ACP e coherency check passano; MCP tool bloccato non aggira guardrail; client/server disconnect recuperato; tutte le modalità legacy passano test esistenti.",
-      "Observatory, benchmark e consolidamento\n- Aggiungi vista Observatory nella Web UI usando componenti riutilizzabili e compatibili con il design system di M7: timeline run/turn/tool, stato, approvazioni, errori, recovery, artefatti, token, latency, costo (se disponibile), runtime e provider. Consentire filtri, dettagli autorizzati e replay degli eventi osservati. Segnala metriche mancanti come N/A; non inventare costi.\n- Integra vero streaming del modello quando supportato mantenendo compatibilità WS; gestisci canali che non supportano streaming.\n- Implementa budget e metriche per Live/Crew e per run, con stop ragionevole e segnalazione del limite raggiunto.\n- Confronta baseline M0, Native evoluto e Codex Adapter su task equivalenti e stesso modello/configurazione quando possibile; se cambia il modello, esplicita il confondimento. Usa fixture ripetibili, più run, seed ove disponibile e mock per side effect.\n- Benchmark minimo: briefing di ricerca con report, job pianificato, attività multi-tool, conversazione lunga, ripresa dopo crash, Crew multi-step, task coding isolato. Misura successo per criteri verificabili, token, latenza p50/p95, RAM picco, errori, recovery e duplicazione effetti.\n- Fault injection: provider timeout/stream interrotto, restart, DB temporary failure, approval timeout, tool output malformato, MCP disconnect, cancellation, budget exhaustion.\n- Esegui regression suite completa, build, typecheck, lint e smoke test locale. Prepara guida upgrade, configurazione, backup/rollback, benchmark riproducibile e limiti noti.\n\n**AC-M6:** dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra."
+      "Observatory, benchmark e consolidamento\n- Aggiungi vista Observatory nella Web UI usando componenti riutilizzabili e compatibili con il design system di M7: timeline run/turn/tool, stato, approvazioni, errori, recovery, artefatti, token, latency, costo (se disponibile), runtime e provider. Consentire filtri, dettagli autorizzati e replay degli eventi osservati. Segnala metriche mancanti come N/A; non inventare costi.\n- Integra vero streaming del modello quando supportato mantenendo compatibilità WS; gestisci canali che non supportano streaming.\n- Implementa budget e metriche per Live/Crew e per run, con stop ragionevole e segnalazione del limite raggiunto.\n- Confronta baseline M0, Native evoluto e Codex Adapter su task equivalenti e stesso modello/configurazione quando possibile; se cambia il modello, esplicita il confondimento. Usa fixture ripetibili, più run, seed ove disponibile e mock per side effect.\n- Benchmark minimo: briefing di ricerca con report, job pianificato, attività multi-tool, conversazione lunga, ripresa dopo crash, Crew multi-step, task coding isolato. Misura successo per criteri verificabili, token, latenza p50/p95, RAM picco, errori, recovery e duplicazione effetti.\n- Fault injection: provider timeout/stream interrotto, restart, DB temporary failure, approval timeout, tool output malformato, MCP disconnect, cancellation, budget exhaustion.\n- Esegui regression suite completa, build, typecheck, lint e smoke test locale. Prepara guida upgrade, configurazione, backup/rollback, benchmark riproducibile e limiti noti.\n\n**AC-M6:** dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra.",
+      "M7 · Responsive 9Lives UI, offline customizable Gummy Cats, Home, calendar, system metrics, scoped memory, approvals, visual Crew and chat controls. User authorized after the M6 handoff."
     ],
     "out": [
-      "M7 implementation",
       "Deploy, real data, real messaging, mandatory external services"
     ]
   },
@@ -125,6 +125,62 @@
     {
       "id": "M6",
       "description": "dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.1",
+      "description": "tutte le funzioni Web preesistenti sono raggiungibili e superano regression/e2e; nessuna modifica non autorizzata dei contratti.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.2",
+      "description": "schermate Home, Chat, Lives, Crews, Skills, Scheduler, Connectors, Observatory e Settings verificate tramite screenshot e interazione ai breakpoint indicati; nessun overflow involontario, overlap o clipping nei flussi critici.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.3",
+      "description": "almeno sei preset originali riconoscibili, personalizzazione persistente dopo reload e upgrade, fallback stabile per Lives esistenti, asset offline e documentazione della provenienza.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.4",
+      "description": "status visivi e testo seguono le transizioni reali da fixture/run, incluse waiting approval, fail, cancel e disconnect; nessun successo simulato.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.5",
+      "description": "test keyboard-only, focus, contrasto, reduced motion e audit automatico accessibilità completati sulle schermate principali; problemi residui documentati con severità. Non dichiarare conformità totale sulla sola base di un audit automatico.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.6",
+      "description": "workflow mobile completo (crea Live, configura provider/skill, invia messaggio, consulta esecuzione, approva o rifiuta azione mock, crea job); assenza di perdite di configurazione; stop/cancel funzionante dove supportato.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.7",
+      "description": "benchmark UI prima/dopo riproducibili, asset serviti localmente, nessuna dipendenza cloud obbligatoria per il rendering, build/lint/typecheck/test senza regressioni blocker.",
+      "verification": {
+        "method": "review"
+      }
+    },
+    {
+      "id": "M7.8",
+      "description": "design system, guida UX e screenshot consegnati, ACP HANDOFF M7 valido con evidenze dei test.",
       "verification": {
         "method": "review"
       }

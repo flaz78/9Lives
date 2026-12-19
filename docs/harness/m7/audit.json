@@ -1,0 +1,275 @@
+{
+  "axe": true,
+  "audit": [
+    {
+      "size": 320,
+      "name": "Home",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Lives",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Crews",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Chat",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Skills",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Connectors",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Job calendar",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Settings",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 320,
+      "name": "Observatory",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Home",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Lives",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Crews",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Chat",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Skills",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Connectors",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Job calendar",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Settings",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 390,
+      "name": "Observatory",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Home",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Lives",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Crews",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Chat",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Skills",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Connectors",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Job calendar",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Settings",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 768,
+      "name": "Observatory",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Home",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Lives",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Crews",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Chat",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Skills",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Connectors",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Job calendar",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Settings",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1024,
+      "name": "Observatory",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Home",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Lives",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Crews",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Chat",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Skills",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Connectors",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Job calendar",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Settings",
+      "overflow": 0,
+      "issues": []
+    },
+    {
+      "size": 1440,
+      "name": "Observatory",
+      "overflow": 0,
+      "issues": []
+    }
+  ]
+}

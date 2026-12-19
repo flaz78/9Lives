@@ -1,3 +1,4 @@
+import {surface,modalFocus} from '../surface.js';
 // Copyright (c) 2026 Flavio Cerato
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -28,6 +29,11 @@ export class SettingsView extends LitElement {
   @state() private error = '';
   @state() private guardrailError = '';
 
+  private focusDialog?:()=>void;
+  protected updated(){
+    this.focusDialog??=modalFocus(this.shadowRoot!);
+    this.focusDialog();
+  }
   static styles = [iconStyles, css`
     :host { display: block; }
     h2 { color: #fff; margin-top: 0; }
@@ -74,10 +80,10 @@ export class SettingsView extends LitElement {
     label { font-size: 0.85rem; color: #aaa; }
     input, select, textarea { background: #111; border: 1px solid #333; border-radius: 8px; color: #fff; padding: 0.75rem; font-size: 0.95rem; }
     textarea { min-height: 260px; resize: vertical; font-family: monospace; }
-    .hint { font-size: 0.8rem; color: #666; font-style: italic; }
+    .hint { font-size: 0.8rem; color: #abb8d2; font-style: italic; }
     .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .toggle-row input[type="checkbox"] { width: 18px; height: 18px; }
-  `];
+  `,surface];
 
   async firstUpdated() {
     await Promise.all([this.loadConfigs(), this.loadSystemGuardrail()]);
@@ -191,7 +197,7 @@ export class SettingsView extends LitElement {
 
         <div class="form-group">
           <label>GUARDRAIL.md</label>
-          <textarea
+          <textarea aria-label="System guardrail"
             .value=${this.systemGuardrail.content}
             ?disabled=${!this.systemGuardrail.enabled}
             @input=${(e: any) => this.systemGuardrail = { ...this.systemGuardrail, content: e.target.value }}
@@ -204,7 +210,7 @@ export class SettingsView extends LitElement {
 
       <div class="card">
         ${this.loading ? html`<div>Loading...</div>` : ''}
-        ${!this.loading && this.configs.length === 0 ? html`<div style="color: #666; text-align: center; padding: 2rem;">No connections configured. Add one to get started.</div>` : ''}
+        ${!this.loading && this.configs.length === 0 ? html`<div style="color: #abb8d2; text-align: center; padding: 2rem;">No connections configured. Add one to get started.</div>` : ''}
 
         <div class="config-list">
           ${this.configs.map(c => html`

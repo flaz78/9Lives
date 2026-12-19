@@ -1,3 +1,4 @@
+import {surface} from '../surface.js';
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { WsClient } from '../wsClient.js';
@@ -26,7 +27,7 @@ export class Observatory extends LitElement {
   @state() private loading=false;
   private generation=0;
 
-  static styles=css`
+  static styles=[css`
     :host{display:block;color:#edeef8;max-width:1220px;margin:auto;font:14px/1.5 system-ui}
     *{box-sizing:border-box}
     header,.controls,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -54,7 +55,7 @@ export class Observatory extends LitElement {
     li:before{content:'';position:absolute;left:-5px;top:6px;border-radius:50%;width:9px;height:9px;background:#a79aff}
     li:last-child{border-color:transparent;padding-bottom:0}
     @media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}.runs{max-height:32vh}input{flex-basis:100%}article{padding:14px}}
-  `;
+  `,surface];
 
   firstUpdated(){void this.load();}
   private async load(id?:string) {
@@ -98,6 +99,10 @@ export class Observatory extends LitElement {
         </select><small role="status">${this.loading?'Loading…':rows.length+' runs'}</small>
       </div>
       ${this.error?html`<p role="alert">${this.error}</p>`:''}
+      <div class="bars" style="display:flex;gap:4px;margin:12px 0;align-items:end;height:50px" aria-label="Filtered run durations">
+        ${rows.slice(0,40).reverse().map(r=>html`<button data-state=${r.state} title=${r.state+' · '+r.ms+' ms'} aria-label=${'Inspect '+r.id} @click=${()=>this.load(r.id)}
+          style=${'min-height:6px;padding:0;flex:1;max-width:32px;border:none;background:'+(r.state==='completed'?'#69dcb9':r.state==='failed'?'#fa969c':'#a79efc')+';height:'+Math.max(10,100*Number(r.ms)/Math.max(1,...rows.map(x=>Number(x.ms))))+'%'}></button>`)}
+      </div>
       <div class="layout"><div class="runs">
         ${rows.map(r=>html`<button aria-pressed=${r.id===this.current} @click=${()=>this.load(r.id)}>
           <div class="line"><strong>${r.runtime_engine} · ${r.provider ?? 'N/A'}</strong>

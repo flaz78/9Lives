@@ -1,3 +1,5 @@
+import {surface,modalFocus} from '../surface.js';
+import {cat,fallback,names,accessories,type Look} from '../cats.js';
 // Copyright (c) 2026 Flavio Cerato
 ﻿import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -70,6 +72,18 @@ export class LivesView extends LitElement {
   @state() private guardrailMaxTools = '';
   @state() private guardrailConfirmation = '';
 
+  @state() private looks=new Map<string,Look>();
+  private async getLooks(){
+    try{
+      const rows=await this.ws.request('avatar.list',{});
+      this.looks=new Map(rows.map((r:any)=>[r.live_id,r]));
+    }catch{this.looks=new Map();}
+  }
+  private focusDialog?:()=>void;
+  protected updated(){
+    this.focusDialog??=modalFocus(this.shadowRoot!);
+    this.focusDialog();
+  }
   static styles = [iconStyles, css`
     :host { display: block; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
@@ -104,8 +118,19 @@ export class LivesView extends LitElement {
     .skill-toggle.selected { background: #6366f1; color: #fff; border-color: #6366f1; }
 
     .run-box { background: #070710; border-radius: 8px; padding: 1rem; font-family: monospace; font-size: 0.85rem; color: #34d399; margin-top: 0.5rem; white-space: pre-wrap; min-height: 100px; max-height: 300px; overflow-y: auto; border: 1px solid #1a3a2e; }
-  `];
+  `,surface];
 
+  private subscriptions:Array<()=>void>=[];
+  private listen(event:string,callback:(data:any)=>void){
+    if(!this.isConnected)return;
+    const client=this.ws;
+    client.on(event,callback);
+    this.subscriptions.push(()=>client.off(event,callback));
+  }
+  disconnectedCallback(){
+    super.disconnectedCallback();
+    this.subscriptions.splice(0).forEach(off=>off());
+  }
   async firstUpdated() {
     await this.loadLives();
     try {
@@ -117,13 +142,13 @@ export class LivesView extends LitElement {
     await this.loadTelegramBots();
     await this.loadWebhookConfigs();
     await this.loadLLMConfigs();
-    this.ws.on('chat.delta', (data: any) => {
+    this.listen('chat.delta', (data: any) => {
       if (data.sessionKey.startsWith('ws-trigger:')) {
         this.runResponse += data.delta;
         this.requestUpdate();
       }
     });
-    this.ws.on('chat.error', (data: any) => {
+    this.listen('chat.error', (data: any) => {
       if (data.sessionKey.startsWith('ws-trigger:')) {
         this.runResponse += `\n[ERROR]: ${data.message}`;
         this.requestUpdate();
@@ -281,7 +306,17 @@ export class LivesView extends LitElement {
       alert(`Error updating job status: ${e.message}`);
     }
   }
+  @state() private search='';
+  @state() private notice='';
+  private async saveLook(liveId:string,look:Look){
+    try{
+      await this.ws.request('avatar.set',{liveId,...look});
+      this.looks=new Map(this.looks).set(liveId,look);
+      this.notice='Avatar saved';
+    }catch{this.notice='Avatar unavailable. Check your private token.';}
+  }
   async loadLives() {
+    void this.getLooks();
     this.loading = true;
     try {
       this.lives = await this.ws.request('live.list');
@@ -452,10 +487,21 @@ export class LivesView extends LitElement {
         <button class="btn-primary" @click=${this.openCreate}>+ New Agent</button>
       </header>
 
+      <input type="search" aria-label="Search Lives" placeholder="Search Lives or model" style="margin-bottom:18px" @input=${(e:Event)=>this.search=(e.target as HTMLInputElement).value}>
+      <div role="status">${this.notice}</div>
       <div class="grid">
-        ${this.lives.map(live => html`
+        ${this.lives.filter(l=>[l.name,l.model_name,l.model_provider].join(' ').toLowerCase().includes(this.search.toLowerCase())).map(live => html`
           <div class="card">
-            <div class="card-title">${live.name}</div>
+            <div class="card-title">${cat(live.id,this.looks.get(live.id),68)} ${live.name}</div>
+            <details><summary style="cursor:pointer;padding:10px">Customize avatar</summary>
+            ${(['preset','palette','accessory'] as const).map(key=>html`<label>${key}
+              <select aria-label=${key} @change=${(e:Event)=>{
+                const n=Number((e.target as HTMLSelectElement).value);
+                const look=this.looks.get(live.id)||fallback(live.id);
+                void this.saveLook(live.id,key==='preset'?{preset:n,palette:n,accessory:n}:{...look,[key]:n});
+              }}>
+              ${(key==='preset'?names:key==='palette'?['Lilac','Sky','Graphite','Amber','Coral','Sage']:accessories).map((name,i)=>html`<option value=${i} ?selected=${(this.looks.get(live.id)||fallback(live.id))[key]===i}>${name}</option>`)}
+              </select></label>`)}</details>
             <div class="card-model">${live.model_name} ${live.routing_default ? html`<span class="badge default">DEFAULT</span>` : ''}</div>
             <div class="card-prompt">${live.system_prompt || 'No system prompt configured.'}</div>
             <div class="card-footer">
@@ -489,10 +535,10 @@ export class LivesView extends LitElement {
           
           <div class="form-group">
             <label>Unique ID (slug)</label>
-            <input 
-                type="text" 
-                placeholder="e.g.: personal_assistant" 
-                .value=${live.id || ''} 
+            <input
+                type="text"
+                placeholder="e.g.: personal_assistant"
+                .value=${live.id || ''}
                 @input=${(e: any) => live.id = e.target.value}
                 ?disabled=${!this.showCreateModal}
             />
@@ -500,19 +546,19 @@ export class LivesView extends LitElement {
 
           <div class="form-group">
             <label>Display Name</label>
-            <input 
-                type="text" 
-                placeholder="e.g.: My Assistant" 
-                .value=${live.name || ''} 
+            <input
+                type="text"
+                placeholder="e.g.: My Assistant"
+                .value=${live.name || ''}
                 @input=${(e: any) => live.name = e.target.value}
             />
           </div>
 
           <div class="form-group">
             <label>Associated Skills (Agent Tools)</label>
-            <input 
-              type="text" 
-              placeholder="Search skills..." 
+            <input
+              type="text"
+              placeholder="Search skills..."
               style="margin-bottom: 0.5rem;"
               .value=${this.skillSearch}
               @input=${(e: any) => this.skillSearch = e.target.value}
@@ -521,7 +567,7 @@ export class LivesView extends LitElement {
               ${this.allSkills
         .filter(s => s.name.toLowerCase().includes(this.skillSearch.toLowerCase()) || s.description.toLowerCase().includes(this.skillSearch.toLowerCase()))
         .map(s => html`
-                <div 
+                <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                   class="skill-toggle ${selectedSkills.includes(s.name) ? 'selected' : ''}"
                   title="${s.description}"
                   @click=${() => this.toggleSkill(s.name)}
@@ -539,7 +585,7 @@ export class LivesView extends LitElement {
               <label>Allowed Webhooks for this Live</label>
               <div class="skills-selection">
                 ${this.webhookConfigs.map((hook: any) => html`
-                  <div
+                  <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                     class="skill-toggle ${(live.webhook_ids || []).includes(hook.id) ? 'selected' : ''}"
                     @click=${() => this.toggleWebhookCall(hook.id)}
                   >
@@ -555,9 +601,9 @@ export class LivesView extends LitElement {
           ` : ''}
           <div class="form-group">
             <label>System Prompt (Personality and Rules)</label>
-            <textarea 
-                placeholder="You are an assistant specialized in..." 
-                .value=${live.system_prompt || ''} 
+            <textarea
+                placeholder="You are an assistant specialized in..."
+                .value=${live.system_prompt || ''}
                 @input=${(e: any) => live.system_prompt = e.target.value}
             ></textarea>
           </div>
@@ -631,7 +677,7 @@ export class LivesView extends LitElement {
               ${this.telegramBots.map(bot => {
           const channelId = `telegram:${bot.id}`;
           return html`
-                <div
+                <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                   class="skill-toggle ${selectedChannels.includes(channelId) ? 'selected' : ''}"
                   @click=${() => this.toggleChannel(channelId)}
                 >
@@ -639,7 +685,7 @@ export class LivesView extends LitElement {
                 </div>
               `;
         })}
-              <div
+              <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
                 class="skill-toggle ${selectedChannels.includes('whatsapp') ? 'selected' : ''}"
                 @click=${() => this.toggleChannel('whatsapp')}
               >
@@ -750,7 +796,7 @@ export class LivesView extends LitElement {
                     </div>
                     ${j.start_date || j.end_date ? html`
                       <div style="font-size: 0.75rem; color: #6366f1;">
-                        ${j.start_date ? 'From: ' + new Date(j.start_date).toLocaleDateString() : ''} 
+                        ${j.start_date ? 'From: ' + new Date(j.start_date).toLocaleDateString() : ''}
                         ${j.end_date ? 'To: ' + new Date(j.end_date).toLocaleDateString() : ''}
                       </div>
                     ` : ''}

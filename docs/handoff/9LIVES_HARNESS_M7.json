@@ -1,0 +1,498 @@
+{
+  "protocol_version": "ACP/1.1.0",
+  "task_id": "9Lives-Harness-M7",
+  "source_agent": {
+    "name": "Codex"
+  },
+  "target_agent": {
+    "name": "9Lives maintainer"
+  },
+  "objective": "M7 responsive 9Lives UI and original Gummy Cats",
+  "status": "ready_for_review",
+  "level": "L3",
+  "repository": {
+    "branch": "feature/harness-evolution",
+    "base_commit": "7430244082b4368b3271f49e617b65668979bf5d"
+  },
+  "completed_work": [
+    "M7 responsive UI, shared avatars, scheduling preview, approvals, system dashboard, Crew graph, scoped history and cancellation verified on local fixtures."
+  ],
+  "verified_findings": [
+    {
+      "id": "F1",
+      "statement": "M7 responsive UI, shared avatars, scheduling preview, approvals, system dashboard, Crew graph, scoped history and cancellation verified on local fixtures.",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    }
+  ],
+  "unverified_hypotheses": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Isolated fixtures only",
+      "rationale": "Protect user data",
+      "decided_by": "user"
+    }
+  ],
+  "modified_artifacts": [
+    {
+      "path": "apps/control-ui/src/app-root.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/chat-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/connectors-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/crews-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/lives-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/observatory-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/settings-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/skills-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/wsClient.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/ws/wsServer.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/tests/observatory.mjs",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/BENCHMARK.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/DESIGN_SYSTEM.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/FINAL_REPORT.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/ROADMAP.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/UX_REDESIGN.md",
+      "change": "modified"
+    },
+    {
+      "path": "docs/harness/task.json",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/cats.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/control-ui/src/surface.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/control-ui/src/views/dashboard-view.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/dashboard.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/018_avatars.sql",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/home-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/home-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7-observatory-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7-observatory-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Chat-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Chat-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Chat-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Chat-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Chat-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Connectors-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Connectors-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Connectors-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Connectors-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Connectors-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Crews-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Crews-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Crews-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Crews-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Crews-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Home-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Home-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Home-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Home-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Home-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Job-calendar-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Job-calendar-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Job-calendar-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Job-calendar-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Job-calendar-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Lives-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Lives-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Lives-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Lives-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Lives-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Observatory-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Observatory-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Observatory-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Observatory-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Observatory-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Settings-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Settings-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Settings-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Settings-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Settings-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Skills-1024.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Skills-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Skills-320.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Skills-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/Skills-768.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/audit.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/light.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/m7/nav.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M7.md",
+      "change": "added"
+    },
+    {
+      "path": "tools/m7-baseline.ps1",
+      "change": "added"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "must",
+      "statement": "Preserve Native and WS contracts"
+    }
+  ],
+  "test_results": [
+    {
+      "name": "pnpm build and test",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "TypeScript UI and gateway",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Disposable Postgres 11/11 through 018",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Edge navigation 45 screenshots and axe 18 scans",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Mobile create, avatar persistence, job and approval",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Crew order, cancellation and disconnect",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "60 measured UI navigations",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Exhaustive external connector flows and physical Raspberry",
+      "status": "not_run",
+      "executed": false
+    }
+  ],
+  "open_issues": [
+    {
+      "id": "R1",
+      "description": "Gzip increased 26.5%. Hardware, live connectors and full Compose restore unverified.",
+      "severity": "major"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "N1",
+      "action": "Validate staged restore and ARM performance before production."
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "M7.1",
+      "description": "tutte le funzioni Web preesistenti sono raggiungibili e superano regression/e2e; nessuna modifica non autorizzata dei contratti.",
+      "status": "not_verified",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.2",
+      "description": "schermate Home, Chat, Lives, Crews, Skills, Scheduler, Connectors, Observatory e Settings verificate tramite screenshot e interazione ai breakpoint indicati; nessun overflow involontario, overlap o clipping nei flussi critici.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.3",
+      "description": "almeno sei preset originali riconoscibili, personalizzazione persistente dopo reload e upgrade, fallback stabile per Lives esistenti, asset offline e documentazione della provenienza.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.4",
+      "description": "status visivi e testo seguono le transizioni reali da fixture/run, incluse waiting approval, fail, cancel e disconnect; nessun successo simulato.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.5",
+      "description": "test keyboard-only, focus, contrasto, reduced motion e audit automatico accessibilità completati sulle schermate principali; problemi residui documentati con severità. Non dichiarare conformità totale sulla sola base di un audit automatico.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.6",
+      "description": "workflow mobile completo (crea Live, configura provider/skill, invia messaggio, consulta esecuzione, approva o rifiuta azione mock, crea job); assenza di perdite di configurazione; stop/cancel funzionante dove supportato.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.7",
+      "description": "benchmark UI prima/dopo riproducibili, asset serviti localmente, nessuna dipendenza cloud obbligatoria per il rendering, build/lint/typecheck/test senza regressioni blocker.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    },
+    {
+      "id": "M7.8",
+      "description": "design system, guida UX e screenshot consegnati, ACP HANDOFF M7 valido con evidenze dei test.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M7.md"
+        }
+      ]
+    }
+  ]
+}
