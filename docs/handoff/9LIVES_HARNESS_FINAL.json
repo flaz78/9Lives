@@ -1,0 +1,573 @@
+{
+  "protocol_version": "ACP/1.1.0",
+  "task_id": "9Lives-Harness",
+  "source_agent": {
+    "name": "Codex"
+  },
+  "target_agent": {
+    "name": "9Lives maintainer"
+  },
+  "objective": "9Lives Harness Evolution M0–M6",
+  "status": "completed",
+  "level": "L3",
+  "repository": {
+    "branch": "feature/harness-evolution",
+    "base_commit": "96a61a298a931012c1c8e649cea28c0b7e7ccac7",
+    "head_commit": "5daaa4bc91bfb24b281878a09a753d0c30d2650a"
+  },
+  "completed_work": [
+    "M0–M6 implemented and reviewed in isolated fixtures. See docs/harness/FINAL_REPORT.md"
+  ],
+  "verified_findings": [
+    {
+      "id": "F1",
+      "statement": "M0–M6 implemented and reviewed in isolated fixtures. See docs/harness/FINAL_REPORT.md",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M6.md"
+        }
+      ]
+    }
+  ],
+  "unverified_hypotheses": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Isolated fixtures only",
+      "rationale": "Protect user data",
+      "decided_by": "user"
+    },
+    {
+      "id": "D2",
+      "decision": "Block high-risk tools lacking a verified isolated worker",
+      "rationale": "Contain host access while preserving compatible tools",
+      "decided_by": "user"
+    }
+  ],
+  "modified_artifacts": [
+    {
+      "path": "apps/control-ui/src/app-root.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/chat-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/crews-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/lives-view.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/control-ui/src/views/observatory-view.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/package.json",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/channels/telegram/adapter.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/channels/whatsapp/adapter.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/index.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/adaptive.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/approvals.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/browserTools.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/codexAdapter.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/context.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/crewOrchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/executionGateway.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/fsTools.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/guardrailEnforcer.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/guardrailLoader.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/jobTools.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/lanes.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/mcp.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/nativeRuntime.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/observatory.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/orchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/redditTools.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/runStore.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/scheduler.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/searchTools.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/skillLoader.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/spotifyTools.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/stream.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/toolRegistry.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/012_runtime.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/013_approvals.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/014_context.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/015_engine.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/016_interop.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/017_observatory.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/util/egress.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/util/httpUtils.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/ws/authenticated.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/ws/wsServer.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/tests/baseline.mjs",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/benchmark.mjs",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/context.test.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/interop.test.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/legacy.test.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/observatory.mjs",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/runtime.test.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/security.test.ts",
+      "change": "added"
+    },
+    {
+      "path": "docker-compose.storage.yml",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M0.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M1.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M2.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M3.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M4.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M5.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/handoff/9LIVES_HARNESS_M6.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/ARCHITECTURE.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/AUDIT_M0.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/BENCHMARK.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/COMPATIBILITY.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/DESIGN_SYSTEM.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/FINAL_REPORT.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/MIGRATION_ROLLBACK.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/ROADMAP.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/THREAT_MODEL.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/UX_REDESIGN.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/benchmark-first.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/benchmark.json",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/chat-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/chat-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/observatory-1440.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/observatory-390.png",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M0.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M1.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M2.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M3.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M4.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M5.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M6.md",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/task.json",
+      "change": "added"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "change": "modified"
+    },
+    {
+      "path": "tools/codex-fixture/probe.py",
+      "change": "added"
+    },
+    {
+      "path": "tools/codex-fixture/test.ps1",
+      "change": "added"
+    },
+    {
+      "path": "tools/codex-fixture/worker.py",
+      "change": "added"
+    },
+    {
+      "path": "tools/harness-db.ps1",
+      "change": "added"
+    },
+    {
+      "path": "tools/storage-worker/Dockerfile",
+      "change": "added"
+    },
+    {
+      "path": "tools/storage-worker/worker.py",
+      "change": "added"
+    },
+    {
+      "path": "tools/test-storage.ps1",
+      "change": "added"
+    },
+    {
+      "path": "workspace/skills/mcp/SKILL.md",
+      "change": "added"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "must",
+      "statement": "Preserve Native and WS contracts"
+    }
+  ],
+  "test_results": [
+    {
+      "name": "pnpm build",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "pnpm test (conditional DB test run separately)",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "TypeScript UI and gateway",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "PostgreSQL 11/11 and Edge WS",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Storage isolation",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Offline CLI with synthetic provider",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Benchmark 390 samples",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "ARM64 hardware",
+      "status": "not_run",
+      "executed": false
+    },
+    {
+      "name": "Full Compose production restore",
+      "status": "not_run",
+      "executed": false
+    },
+    {
+      "name": "Live providers and messaging",
+      "status": "not_run",
+      "executed": false
+    },
+    {
+      "name": "External MCP",
+      "status": "not_run",
+      "executed": false
+    }
+  ],
+  "open_issues": [
+    {
+      "id": "R1",
+      "description": "Repeated p95 latency regression, single-owner gateway and restricted connectors",
+      "severity": "major"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "N1",
+      "action": "Profile latency and verify rollback on isolated staging before release"
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "M0",
+      "description": "audit con evidenze, baseline riproducibile o blocchi espliciti, piano ADR e rollback. Nessuna riscrittura massiva.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M0.md"
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "description": "percorso Native preesistente ancora funzionante; due run stessa sessione non si sovrappongono; concorrenza globale non eccede configurazione; replay eventi ordinato; crash simulato e ripresa coerente; duplicate scheduler trigger non crea due effetti; cancellazione e terminal status verificati.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M1.md"
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "description": "test di deny e allow, schema invalido, path escape, redirect/SSRF, approvazione negativa/scaduta/duplicata/cross-session, approvazione dopo cambio argomenti o policy, crash durante side effect; nessuna azione sensibile avviene prima del consenso. Test con connector mock e nessuna chiamata reale.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M2.md"
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "description": "suite con conversazioni lunghe, fatti iniziali, preferenze, task pendenti e output tool; summary non perde invarianti critiche nelle fixture; contesto entro budget; memoria non trapassa identità; cancellazione coerente; catalogo grande riduce token in benchmark a parità di compiti; test su piccoli modelli locali se disponibili.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M3.md"
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "description": "adapter contract test su mock; PoC reale autorizzato su repository temporaneo con task read-only e modifica controllata; eventi mappati, cancellazione e stato persistente; Native non dipende da Codex; combinazioni non supportate rifiutate chiaramente. Test ARM64 reale resta NOT RUN se hardware indisponibile; nessuna dichiarazione di supporto verificato.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M4.md"
+        }
+      ]
+    },
+    {
+      "id": "M5",
+      "description": "Native e Codex possono partecipare alla stessa Crew solo in combinazioni compatibili; test DAG deterministico con parallelismo, failure, timeout e replan; limiti condivisi rispettati; schema ACP e coherency check passano; MCP tool bloccato non aggira guardrail; client/server disconnect recuperato; tutte le modalità legacy passano test esistenti.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M5.md"
+        }
+      ]
+    },
+    {
+      "id": "M6",
+      "description": "dashboard associata a eventi reali delle fixture, nessun segreto esposto, metriche riconducibili a run, suite completa eseguita oppure motivi NOT RUN espliciti; confronto baseline e risultati senza dati simulati spacciati per misurati; nessuna regressione nota blocker. Non dichiarare miglioramento prestazionale se il benchmark non lo dimostra.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M6.md"
+        }
+      ]
+    }
+  ]
+}
