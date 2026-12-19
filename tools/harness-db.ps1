@@ -1,5 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$id = docker run --rm -d --network none --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD=fixture postgres:16
+$password = [guid]::NewGuid().ToString('N')
+$previous = $env:HARNESS_FIXTURE
+$id = docker run --rm -d -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_DB=fixture -e POSTGRES_PASSWORD=$password postgres:16
 if ($LASTEXITCODE -ne 0 -or $id -notmatch '^[a-f0-9]{64}$') { throw 'DB startup failed' }
 try {
     foreach ($attempt in 1..60) {
@@ -8,14 +10,26 @@ try {
         Start-Sleep -Seconds 1
     }
     function Invoke-FixtureSql([string]$sql) {
-        $sql | docker exec -i $id psql -X -v ON_ERROR_STOP=1 -U postgres
+        $sql | docker exec -i $id psql -d fixture -X -v ON_ERROR_STOP=1 -U postgres
         if ($LASTEXITCODE -ne 0) { throw 'DB test failed' }
     }
+    $sqlBatch = ''
     Get-ChildItem "$PSScriptRoot/../apps/gateway/src/storage/pg/migrations/*.sql" | Sort-Object Name | ForEach-Object {
+        if ($_.Name -eq '012_runtime.sql') {
+            ${sqlBatch} += "INSERT INTO lives(id,name) VALUES ('fixture','test') RETURNING id;`n"
+        }
         Write-Output $_.Name
-        Invoke-FixtureSql (Get-Content -Raw $_.FullName)
+        $sqlBatch += (Get-Content -Raw $_.FullName) + "`n"
     }
-    Invoke-FixtureSql "INSERT INTO lives(id,name) VALUES ('fixture','test') RETURNING id"
+    Invoke-FixtureSql $sqlBatch
+    $port = (docker port $id 5432/tcp).Split(':')[-1]
+    $env:HARNESS_FIXTURE = "postgresql://postgres:$password@127.0.0.1:$port/fixture"
+    Push-Location "$PSScriptRoot/../apps/gateway"
+    try {
+        node --import tsx --test tests/legacy.test.ts tests/runtime.test.ts
+        if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
+    } finally { Pop-Location }
 } finally {
+    $env:HARNESS_FIXTURE = $previous
     docker stop -t 3 $id
 }

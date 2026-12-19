@@ -1,0 +1,91 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { query } from '../storage/pg/pool.js';
+
+export const digest = (s: string) => createHash('sha256').update(s).digest('hex');
+const advance = 'seq=seq+1, updated_at=now()';
+const lease = "lease_until=now()+interval '90 seconds'";
+
+export async function createRun(id: string, owner: string, key: string, cause?: string, fingerprint?: string, previous?: string) {
+    if (previous) {
+        const resumed = await query(`INSERT INTO harness_runs
+            (id,owner_hash,session_hash,turn_id,correlation_id,cause_id,request_hash,resumed_from)
+            SELECT $1,owner_hash,session_hash,$2,correlation_id,id,request_hash,id
+            FROM harness_runs WHERE id=$3 AND owner_hash=$4 AND session_hash=$5 AND request_hash=$6
+            AND state='paused' AND updated_at>now()-interval '30 days' AND phase='interrupted' AND invocation IS NULL
+            AND (cause_id IS NULL OR resumed_from IS NOT NULL)
+            ON CONFLICT DO NOTHING`,[id,randomUUID(),previous,digest(owner),digest(key),fingerprint]);
+        if (!resumed.rowCount) throw Error('Run cannot resume');
+        return;
+    }
+    await query(`INSERT INTO harness_runs
+        (id,owner_hash,session_hash,turn_id,correlation_id,cause_id,request_hash)
+        VALUES($1,$2,$3,$4,coalesce($5::uuid,$1),$5,$6)`,
+        [id,digest(owner),digest(key),randomUUID(),cause,fingerprint]);
+}
+
+export async function replay(id: string, owner: string, after = 0) {
+    return (await query(`SELECT e.* FROM harness_events e JOIN harness_runs r ON r.id=e.run_id
+        WHERE r.id=$1 AND r.owner_hash=$2 AND e.seq>$3 ORDER BY e.seq LIMIT 500`,
+        [id,digest(owner),after])).rows;
+}
+
+export type Phase = 'model' | 'dispatch' | 'returned';
+export async function checkpoint(id: string, phase: Phase, invocation?: string) {
+    const result = await query(`UPDATE harness_runs SET state='running',phase=$2,
+        invocation=$3,${advance} WHERE id=$1 AND lease_until>now() AND (
+        ($2='model' AND state='queued') OR
+        ($2='dispatch' AND state='running' AND phase IN ('model','returned')) OR
+        ($2='returned' AND state='running' AND phase='dispatch' AND invocation=$3))`,
+        [id,phase,invocation]);
+    if (!result.rowCount) throw Error('Run fenced');
+}
+
+export async function finish(id: string, state: 'completed'|'failed'|'cancelled') {
+    const result = await query(`UPDATE harness_runs SET ${advance},
+        state=CASE WHEN phase='dispatch' THEN 'paused' ELSE $2 END,
+        phase=CASE WHEN phase='dispatch' THEN 'ambiguous' ELSE phase END
+        WHERE id=$1 AND state IN ('queued','running') AND lease_until>now()
+        RETURNING state`, [id,state]);
+    return result.rows[0]?.state;
+}
+
+export async function recover() {
+    await query(`UPDATE harness_runs SET ${advance}, state='paused',
+        phase=CASE WHEN phase IN ('dispatch','returned') THEN 'ambiguous' ELSE 'interrupted' END
+        WHERE state IN ('queued','running') AND lease_until<=now()`);
+    await query("UPDATE harness_occurrences SET state='ambiguous' WHERE state='active' AND lease_until<=now()");
+    await query("DELETE FROM harness_runs WHERE state IN ('failed','completed','cancelled') AND updated_at < now()-interval '30 days'");
+}
+
+export function heartbeat(id: string, abort: AbortController, job = false) {
+    const table = job ? 'harness_occurrences' : 'harness_runs';
+    const condition = job ? "state='active'" : "state IN ('queued','running')";
+    return setInterval(() => {
+        void query(`UPDATE ${table} SET ${lease} WHERE ${condition} AND id=$1 AND lease_until>now()`, [id])
+            .then(r => { if (!r.rowCount) abort.abort(); }, () => abort.abort());
+    }, 20000).unref();
+}
+
+export async function scheduled(job: string, instant: Date, execute: (id:string, signal:AbortSignal)=>Promise<void>) {
+    const id = randomUUID();
+
+    const claim = await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state)
+        VALUES ($1,$2,$3,'active') ON CONFLICT DO NOTHING`, [id,job,instant]);
+    if (!claim.rowCount) {
+        await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state)
+            VALUES ($1,$2,$3,'skipped') ON CONFLICT DO NOTHING`, [id,job,instant]);
+        return false;
+    }
+    const controller = new AbortController();
+    const timer = heartbeat(id,controller,true);
+    let status = 'ambiguous';
+    try {
+        await execute(id, controller.signal);
+        controller.signal.throwIfAborted();
+        status = 'done';
+        return true;
+    } finally {
+        clearInterval(timer);
+        await query("UPDATE harness_occurrences SET state=$2 WHERE id=$1 AND state='active'", [id,status]);
+    }
+}

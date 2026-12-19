@@ -2,6 +2,7 @@
 import { logger } from '../util/logger.js';
 
 export interface ToolContext {
+    signal?: AbortSignal;
     sessionKey: string;
     liveId: string;
     channelContext: any;

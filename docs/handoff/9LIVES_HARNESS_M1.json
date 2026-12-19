@@ -1,0 +1,135 @@
+{
+  "protocol_version": "ACP/1.1.0",
+  "task_id": "9Lives-Harness-M1",
+  "source_agent": {
+    "name": "Codex"
+  },
+  "target_agent": {
+    "name": "9Lives maintainer"
+  },
+  "objective": "percorso Native preesistente ancora funzionante; due run stessa sessione non si sovrappongono; concorrenza globale non eccede configurazione; replay eventi ordinato; crash simulato e ripresa coerente; duplicate scheduler trigger non crea due effetti; cancellazione e terminal status verificati.",
+  "status": "completed",
+  "level": "L3",
+  "repository": {
+    "branch": "feature/harness-evolution",
+    "base_commit": "96a61a298a931012c1c8e649cea28c0b7e7ccac7"
+  },
+  "completed_work": [
+    "Native mock, concurrency, recovery, cancellation, replay and occurrence dedup passed"
+  ],
+  "verified_findings": [
+    {
+      "id": "F1",
+      "statement": "Native mock, concurrency, recovery, cancellation, replay and occurrence dedup passed",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M1.md"
+        }
+      ]
+    }
+  ],
+  "unverified_hypotheses": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Isolated fixtures only",
+      "rationale": "Protect user data",
+      "decided_by": "user"
+    }
+  ],
+  "modified_artifacts": [
+    {
+      "path": "apps/gateway/src/runtime/crewOrchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/lanes.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/orchestrator.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/scheduler.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/toolRegistry.ts",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/ws/wsServer.ts",
+      "change": "modified"
+    },
+    {
+      "path": "tools/harness-db.ps1",
+      "change": "modified"
+    },
+    {
+      "path": "apps/gateway/src/runtime/nativeRuntime.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/runtime/runStore.ts",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/src/storage/pg/migrations/012_runtime.sql",
+      "change": "added"
+    },
+    {
+      "path": "apps/gateway/tests/runtime.test.ts",
+      "change": "added"
+    },
+    {
+      "path": "docs/harness/reports/M1.md",
+      "change": "added"
+    }
+  ],
+  "constraints": [
+    {
+      "kind": "must",
+      "statement": "Preserve Native and WS contracts"
+    }
+  ],
+  "test_results": [
+    {
+      "name": "tsc gateway",
+      "status": "passed",
+      "executed": true
+    },
+    {
+      "name": "Docker temporary PostgreSQL 4/4",
+      "status": "passed",
+      "executed": true
+    }
+  ],
+  "open_issues": [
+    {
+      "id": "R1",
+      "description": "Tool handlers may ignore cancellation until return",
+      "severity": "major"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "N1",
+      "action": "M2 guard all dispatches and test consent"
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "M1",
+      "description": "percorso Native preesistente ancora funzionante; due run stessa sessione non si sovrappongono; concorrenza globale non eccede configurazione; replay eventi ordinato; crash simulato e ripresa coerente; duplicate scheduler trigger non crea due effetti; cancellazione e terminal status verificati.",
+      "status": "met",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "docs/harness/reports/M1.md"
+        }
+      ]
+    }
+  ]
+}

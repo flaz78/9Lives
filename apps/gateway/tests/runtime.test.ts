@@ -1,0 +1,97 @@
+import { createServer } from 'node:http';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { SessionLanes } from '../src/runtime/lanes.js';
+
+test('global cap, round robin and cleanup after rejection', async () => {
+    const lanes = new SessionLanes(2);
+    let count = 0, peak = 0;
+    const order: number[] = [];
+    const tasks = ['a','a','b','c','d'].map((key,i)=>lanes.enqueue(key,async()=>{
+        order.push(i);
+        peak = Math.max(peak,++count);
+        await sleep(5);
+        count--;
+        if (!i) throw Error('fixture');
+    }));
+    const results = await Promise.allSettled(tasks);
+    await sleep(0);
+    assert.equal(results[0].status,'rejected');
+    assert.equal(peak,2);
+    assert.deepEqual(order,[0,2,3,4,1]);
+    assert.equal(lanes.sessions,0);
+});
+
+test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, async t=>{
+    const url = process.env.HARNESS_FIXTURE!;
+    assert.match(url,/^postgresql:\/\/postgres:[a-f0-9]+@127\.0\.0\.1:\d+\/fixture$/);
+    process.env.DATABASE_URL=url;
+    process.env.OPENAI_API_KEY='fixture';
+    process.env.SKILLS_DIR='../../workspace/skills';
+    process.env.BOOTSTRAP_DIR='../../workspace/bootstrap';
+    const server = createServer((req,res)=>{
+        req.resume();
+        res.setHeader('content-type','application/json');
+        res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'fixture-answer'}}]}));
+    });
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    t.after(()=>{server.close();});
+    const addr = server.address();
+    assert(addr && typeof addr !== 'string');
+    process.env.OPENAI_BASE_URL='http://127.0.0.1:'+addr.port+'/v1';
+    const {pool,query} = await import('../src/storage/pg/pool.js');
+    t.after(()=>pool.end());
+    const store = await import('../src/runtime/runStore.js');
+    const {nativeRuntime} = await import('../src/runtime/nativeRuntime.js');
+    const {runLive} = await import('../src/runtime/orchestrator.js');
+
+    const ticket = randomUUID();
+    let run = '', final = '';
+    const request = {sessionKey:'canary-session',liveId:'fixture',userMessage:'canary-secret',
+        replayTicket:ticket,onRun:(id:string)=>{run=id;},onDone:(text:string)=>{final=text;}};
+    assert.equal(await runLive(request),'fixture-answer');
+    assert.equal(final,'fixture-answer');
+    const events = await store.replay(run,ticket);
+    assert.deepEqual(events.map(e=>e.state),['queued','running','completed']);
+    assert.deepEqual(await store.replay(run,ticket,1),events.slice(1));
+    assert.deepEqual(await store.replay(run,'wrong'),[]);
+    assert(!JSON.stringify(events).includes('canary'));
+    assert.equal(await store.finish(run,'cancelled'),undefined);
+
+    const blocked = nativeRuntime(async (_,ctx)=>{
+        await sleep(5000,undefined,{signal:ctx.signal});
+        return 'unexpected';
+    });
+    const cancel = await blocked.start({sessionKey:'abort',onRun:(id,key)=>{
+        assert(!blocked.cancel(id,'wrong'));
+        assert(blocked.cancel(id,key));
+    }});
+    assert.equal(cancel.status,'cancelled');
+    assert.equal((await blocked.start({sessionKey:'deadline',timeoutMs:100})).status,'cancelled');
+
+    const prior = randomUUID();
+    const retry = nativeRuntime(async ()=>'safe');
+    await store.createRun(prior,ticket,'resume',undefined,store.digest(JSON.stringify([null,null,null,null])));
+    await store.checkpoint(prior,'model');
+    await query("UPDATE harness_runs SET lease_until=now() WHERE id=$1",[prior]);
+    await store.recover();
+    await assert.rejects(retry.resume(prior,'wrong',{sessionKey:'resume'}));
+    assert.equal((await retry.resume(prior,ticket,{sessionKey:'resume'})).status,'completed');
+    await assert.rejects(retry.resume(prior,ticket,{sessionKey:'resume'}));
+    const crash = randomUUID();
+    await store.createRun(crash,ticket,'effect');
+    await store.checkpoint(crash,'model');
+    await store.checkpoint(crash,'dispatch',randomUUID());
+    await query("UPDATE harness_runs SET lease_until=now() WHERE id=$1",[crash]);
+    await store.recover();
+    assert.equal((await store.replay(crash,ticket)).at(-1).phase,'ambiguous');
+    await assert.rejects(store.checkpoint(crash,'model'));
+    let effects = 0;
+    const fire = () => store.scheduled('fixture',new Date(0),async()=>{effects++;});
+    await Promise.all([fire(),fire()]);
+    await fire();
+    assert.equal(effects,1);
+    assert.equal((await query("SELECT name FROM lives WHERE id='fixture'")).rows[0].name,'test');
+});

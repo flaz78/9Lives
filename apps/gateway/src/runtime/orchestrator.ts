@@ -1,4 +1,6 @@
 // Copyright (c) 2026 Flavio Cerato
+import { randomUUID } from 'node:crypto';
+import { nativeRuntime, type Control } from './nativeRuntime.js';
 import OpenAI from 'openai';
 import { reasoningParams } from './reasoning.js';
 import fsSync from 'fs';
@@ -31,6 +33,11 @@ const MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_SAME_TOOL_CALLS = 2;
 
 export interface RunOptions {
+    signal?: AbortSignal;
+    causeId?: string;
+    timeoutMs?: number;
+    replayTicket?: string;
+    onRun?: (id:string,ticket:string) => void;
     liveId: string;
     sessionKey: string;
     userMessage: string;
@@ -158,8 +165,23 @@ async function buildUserMessageContent(userMessage: string, channelContext?: any
     return content;
 }
 
+export const native = nativeRuntime(executeLive);
+
 export async function runLive(opts: RunOptions): Promise<string> {
-    const { liveId, sessionKey, userMessage, channelContext, allowedToolNames: requestedToolNames, onDelta, onDone, onError, onToolResult } = opts;
+    try {
+        const outcome = await native.start(opts);
+        if (outcome.status !== 'completed') throw new Error(outcome.code);
+        opts.onDone?.(outcome.text);
+        return outcome.text;
+    } catch (error) {
+        const failure = error instanceof Error ? error : Error('Execution failed');
+        opts.onError?.(failure);
+        throw failure;
+    }
+}
+
+async function executeLive(opts: RunOptions, {signal,checkpoint}: Control): Promise<string> {
+    const { liveId, sessionKey, userMessage, channelContext, allowedToolNames: requestedToolNames, onDelta, onToolResult } = opts;
 
     try {
         const live = await getLive(liveId);
@@ -266,7 +288,8 @@ export async function runLive(opts: RunOptions): Promise<string> {
                 messages: messages,
                 tools: filteredTools.length > 0 ? filteredTools : undefined,
                 tool_choice: filteredTools.length > 0 ? 'auto' : undefined,
-            });
+            }, { signal });
+            signal.throwIfAborted();
 
             const responseMessage = completion.choices[0].message;
             messages.push(responseMessage);
@@ -339,16 +362,13 @@ export async function runLive(opts: RunOptions): Promise<string> {
                     const tool = toolRegistry.getTool(realName);
                     let result;
                     if (tool) {
-                        try {
-                            result = await tool.handler({
-                                sessionKey: opts.sessionKey,
-                                liveId,
-                                channelContext
-                            }, toolArgs);
-                        } catch (err: any) {
-                            result = { error: err.message };
-                            logger.error(`Tool error [${realName}]`, err);
-                        }
+                        signal.throwIfAborted();
+                        const invocation = randomUUID();
+                        await checkpoint('dispatch', invocation);
+                        result = await tool.handler({
+                            sessionKey: opts.sessionKey, liveId, channelContext, signal
+                        }, toolArgs);
+                        await checkpoint('returned', invocation);
                     } else {
                         result = { error: `Tool ${realName} not found` };
                         logger.warn(`Tool not found: ${realName}`);
@@ -380,7 +400,7 @@ export async function runLive(opts: RunOptions): Promise<string> {
             fullText += '\n\n[Interrotto: raggiunto il limite massimo di iterazioni operative.]';
         }
 
-        onDone?.(fullText);
+        signal.throwIfAborted();
 
         // 6. Persist conversation to history
         await Promise.all([
@@ -407,13 +427,6 @@ export async function runLive(opts: RunOptions): Promise<string> {
 
     } catch (e: any) {
         const err = e instanceof Error ? e : new Error(String(e));
-        logger.error(`Orchestrator error for live ${liveId}: ${err.message}`, {
-            name: err.name,
-            stack: err.stack,
-            cause: (err as any).cause,
-            code: (err as any).code
-        });
-        onError?.(err);
         throw err;
     }
 }

@@ -111,6 +111,20 @@ async function handleFrame(ws: WebSocket, wss: WebSocketServer, frame: Frame) {
 
 async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) {
     switch (req.method) {
+        case 'run.events':
+        case 'run.cancel': {
+            const { id, ticket, after = 0 } = req.params ?? {};
+            const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+            if (typeof id !== 'string' || typeof ticket !== 'string' ||
+                !uuid.test(id) || !uuid.test(ticket) || !Number.isSafeInteger(after) || after < 0) {
+                err(ws, req.id, 'INVALID_PARAMS', 'Invalid run request');
+                break;
+            }
+            const { native } = await import('../runtime/orchestrator.js');
+            ok(ws,req.id,req.method === 'run.events' ?
+                await native.events(id,ticket,after) : {accepted:native.cancel(id,ticket)});
+            break;
+        }
 
         // ── Health ──────────────────────────────────────────────────
         case 'health.status': {
@@ -604,6 +618,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             // Run async, stream via events
             const { runLive } = await import('../runtime/orchestrator.js');
             runLive({
+                replayTicket: typeof req.params.replayTicket === 'string' &&
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.replayTicket)
+                    ? req.params.replayTicket : undefined,
+                onRun: (id) => send(ws, { type:'event', event:'run.started', payload:{id,requestId:req.id} }),
                 liveId: id,
                 sessionKey,
                 userMessage: prompt || 'Run your task.',
@@ -893,6 +911,10 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
 
             const { runLive } = await import('../runtime/orchestrator.js');
             runLive({
+                replayTicket: typeof req.params.replayTicket === 'string' &&
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.replayTicket)
+                    ? req.params.replayTicket : undefined,
+                onRun: (id) => send(ws, { type:'event', event:'run.started', payload:{id,requestId:req.id} }),
                 liveId,
                 sessionKey: sKey,
                 userMessage: message || '',

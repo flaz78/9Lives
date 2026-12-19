@@ -1,3 +1,4 @@
+import { lanes, SessionLanes } from './lanes.js';
 // Copyright (c) 2026 Flavio Cerato
 import OpenAI from 'openai';
 import { query } from '../storage/pg/pool.js';
@@ -376,6 +377,8 @@ async function runMember(
     const toolOutputs: MemberToolOutput[] = [];
 
     const response = await runLive({
+        signal: opts.signal,
+        causeId: opts.causeId,
         liveId: member.id,
         sessionKey: memberSessionKey,
         userMessage: message,
@@ -418,6 +421,7 @@ async function runRouterOnly(crew: CrewRecord, members: LiveCandidate[], opts: R
             lastError = new Error(`Crew member ${member.id} returned an empty response`);
             logger.warn(lastError.message);
         } catch (err: any) {
+            if (opts.signal?.aborted || err?.message === 'reconcile' || err?.message === 'aborted') throw err;
             lastError = err instanceof Error ? err : new Error(String(err));
             logger.warn(`Crew member ${member.id} failed: ${lastError.message}`);
         }
@@ -522,7 +526,7 @@ function extractJsonObject(raw: string) {
     throw new Error('Supervisor did not return valid JSON');
 }
 
-async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], userMessage: string): Promise<{ steps: NormalizedSupervisorStep[] }> {
+async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], userMessage: string, signal?: AbortSignal): Promise<{ steps: NormalizedSupervisorStep[] }> {
     const { client, modelName } = await resolveCrewModelConfig(crew);
     const memberList = members.map((member) => ({
         liveId: member.id,
@@ -562,7 +566,7 @@ async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], u
                 })
             }
         ]
-    });
+    }, { signal });
 
     const raw = completion.choices[0]?.message?.content || '';
     const parsed = JSON.parse(extractJsonObject(raw)) as SupervisorPlan;
@@ -594,7 +598,8 @@ async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], u
 async function runSupervisor(crew: CrewRecord, members: LiveCandidate[], opts: RunCrewOptions, crewRunId: string) {
     let plan: { steps: NormalizedSupervisorStep[] };
     try {
-        plan = await buildSupervisorPlan(crew, members, opts.userMessage);
+        plan = await lanes.enqueue('plan:' + opts.sessionKey,
+            () => buildSupervisorPlan(crew, members, opts.userMessage, opts.signal), opts.signal);
     } catch (err: any) {
         logger.warn(`Crew supervisor planning failed for ${crew.id}: ${err.message}. Falling back to router_only.`);
         return runRouterOnly(crew, members, opts, crewRunId);
@@ -683,7 +688,13 @@ async function runSupervisor(crew: CrewRecord, members: LiveCandidate[], opts: R
     return finalOutput;
 }
 
+const crewLanes = new SessionLanes(Number(process.env.LANE_LIMIT || 4));
+
 export async function runCrew(opts: RunCrewOptions): Promise<string> {
+    return crewLanes.enqueue(opts.sessionKey, () => executeCrew(opts), opts.signal);
+}
+
+async function executeCrew(opts: RunCrewOptions): Promise<string> {
     try {
         const crew = await getCrew(opts.crewId);
         const members = await getCrewMembers(crew.member_live_ids || []);

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Flavio Cerato
 ﻿import cron from 'node-cron';
+import { scheduled, recover } from './runStore.js';
 import { query } from '../storage/pg/pool.js';
 import { runLive } from './orchestrator.js';
 import { runCrew } from './crewOrchestrator.js';
@@ -11,6 +12,8 @@ let activeWss: WebSocketServer | null = null;
 
 export async function startScheduler(wss: WebSocketServer) {
     activeWss = wss;
+    await recover();
+    setInterval(() => void recover().catch(() => logger.warn('Recovery unavailable')), 30000).unref();
     await reloadJobs(wss);
     logger.info('Cron scheduler started');
 }
@@ -38,8 +41,8 @@ export async function reloadJobs(wss: WebSocketServer) {
             continue;
         }
 
-        const task = cron.schedule(job.cron_expr, async () => {
-            const now = Date.now();
+        const task = cron.schedule(job.cron_expr, async (tick) => {
+            const now = tick instanceof Date ? tick.getTime() : Date.now();
             if (job.start_date && now < new Date(job.start_date).getTime()) return;
 
             if (job.end_date) {
@@ -50,46 +53,51 @@ export async function reloadJobs(wss: WebSocketServer) {
                 if (now > end.getTime()) return;
             }
 
-            const targetKind = job.crew_id ? 'crew' : 'live';
-            const targetId = job.crew_id || job.live_id;
-            logger.info(`Running job ${job.id} for ${targetKind} ${targetId}`);
+            const unit = job.cron_expr.trim().split(/\s+/).length === 5 ? 60000 : 1000;
+            const instant = new Date(Math.floor(now / unit) * unit);
+            await scheduled(job.id, instant, async (causeId, signal) => {
+                const targetKind = job.crew_id ? 'crew' : 'live';
+                const targetId = job.crew_id || job.live_id;
+                logger.info(`Running job ${job.id} for ${targetKind} ${targetId}`);
 
-            const sessionKey = job.crew_id ? `cron:crew:${job.id}` : `cron:${job.id}:${now}`;
-            broadcast(wss, 'job.run', {
-                jobId: job.id,
-                liveId: job.live_id,
-                crewId: job.crew_id,
-                sessionKey,
-                status: 'started'
-            });
-
-            const baseRunOptions = {
-                sessionKey,
-                userMessage: job.prompt || 'Execute your scheduled task.',
-                onDelta: (delta: string) => broadcast(wss, 'chat.delta', { sessionKey, delta }),
-                onDone: (text: string) => {
-                    broadcast(wss, 'chat.final', { sessionKey, text });
-                    broadcast(wss, 'job.run', { jobId: job.id, status: 'done' });
-                    query('UPDATE jobs SET last_run_at=now() WHERE id=$1', [job.id]).catch(() => { });
-                },
-                onError: (err: Error) => {
-                    broadcast(wss, 'job.run', { jobId: job.id, status: 'error', message: err.message });
-                },
-            };
-
-            if (job.crew_id) {
-                await runCrew({
-                    crewId: job.crew_id,
-                    ...baseRunOptions,
-                });
-            } else if (job.live_id) {
-                await runLive({
+                const sessionKey = job.crew_id ? `cron:crew:${job.id}` : `cron:${job.id}:${now}`;
+                broadcast(wss, 'job.run', {
+                    jobId: job.id,
                     liveId: job.live_id,
-                    ...baseRunOptions,
+                    crewId: job.crew_id,
+                    sessionKey,
+                    status: 'started'
                 });
-            } else {
-                logger.warn(`Skipping job ${job.id}: no live_id or crew_id configured`);
-            }
+
+                const baseRunOptions = {
+                    causeId, signal,
+                    sessionKey,
+                    userMessage: job.prompt || 'Execute your scheduled task.',
+                    onDelta: (delta: string) => broadcast(wss, 'chat.delta', { sessionKey, delta }),
+                    onDone: (text: string) => {
+                        broadcast(wss, 'chat.final', { sessionKey, text });
+                        broadcast(wss, 'job.run', { jobId: job.id, status: 'done' });
+                        query('UPDATE jobs SET last_run_at=now() WHERE id=$1', [job.id]).catch(() => { });
+                    },
+                    onError: (err: Error) => {
+                        broadcast(wss, 'job.run', { jobId: job.id, status: 'error', message: 'Job failed' });
+                    },
+                };
+
+                if (job.crew_id) {
+                    await runCrew({
+                        crewId: job.crew_id,
+                        ...baseRunOptions,
+                    });
+                } else if (job.live_id) {
+                    await runLive({
+                        liveId: job.live_id,
+                        ...baseRunOptions,
+                    });
+                } else {
+                    logger.warn(`Skipping job ${job.id}: no live_id or crew_id configured`);
+                }
+            }).catch(() => logger.warn('Scheduled execution failed or requires reconciliation'));
         });
 
         scheduledTasks.set(job.id, task);

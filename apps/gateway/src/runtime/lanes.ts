@@ -1,23 +1,51 @@
 // Copyright (c) 2026 Flavio Cerato
-import PQueue from 'p-queue';
-import { logger } from '../util/logger.js';
+type Entry = { start(): Promise<void> };
 
 export class SessionLanes {
-    private lanes: Map<string, PQueue> = new Map();
+    private queues = new Map<string, Entry[]>();
+    private ready: string[] = [];
+    private active = 0;
 
-    constructor(private concurrencyLimit: number = 4) { }
+    constructor(private limit = 4) {
+        if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Invalid lane limit');
+    }
 
-    async enqueue(sessionKey: string, task: () => Promise<void>) {
-        let lane = this.lanes.get(sessionKey);
-        if (!lane) {
-            lane = new PQueue({ concurrency: 1 });
-            this.lanes.set(sessionKey, lane);
-        }
+    get sessions() { return this.queues.size; }
 
-        return lane.add(task).catch(err => {
-            logger.error(`Task failed in lane ${sessionKey}`, err);
+    enqueue<T>(key: string, task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+        return new Promise((resolve, reject) => {
+            signal?.throwIfAborted();
+            let queue = this.queues.get(key);
+            if (!queue) {
+                this.queues.set(key, queue = []);
+                this.ready.push(key);
+            }
+            const abort = () => reject(signal?.reason);
+            signal?.addEventListener('abort', abort, { once: true });
+            queue.push({ start: async () => {
+                signal?.removeEventListener('abort', abort);
+                try {
+                    signal?.throwIfAborted();
+                    resolve(await task());
+                } catch (error) { reject(error); }
+            } });
+            this.drain();
         });
+    }
+
+    private drain() {
+        while (this.active < this.limit && this.ready.length) {
+            const key = this.ready.shift()!;
+            const queue = this.queues.get(key)!;
+            this.active++;
+            void queue.shift()!.start().finally(() => {
+                this.active--;
+                if (queue.length) this.ready.push(key);
+                else this.queues.delete(key);
+                this.drain();
+            });
+        }
     }
 }
 
-export const lanes = new SessionLanes();
+export const lanes = new SessionLanes(Number(process.env.LANE_LIMIT || 4));
