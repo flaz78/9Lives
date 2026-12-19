@@ -3,6 +3,9 @@
 </p>
 
 # 9Lives
+
+**M7.4** · [Observatory](#observatory) · [Quick start](#quick-start) · [Upgrading](#upgrading-an-existing-installation) · [Compatibility](docs/harness/COMPATIBILITY.md)
+
 🚀 **Personal AI agents, under your control.**
 
 9Lives is a **local-first runtime for AI agents** that lets you run autonomous agents on your own infrastructure.
@@ -17,6 +20,29 @@ Run your agents on:
 Create **Lives (agents)**, give them **Skills (tools)**, and orchestrate them with **Crews**.
 
 ---
+
+## What's new in M7.4
+
+Choose a connection and model for each Live. 9Lives handles the execution loop, approvals and run history. The same interface works across providers. Existing isolated profiles retain their restrictions. Raspberry Pi users can run the standard workflow without installing a separate CLI.
+
+- **Live execution** asks the model to plan multi-step work and check results. Once a tool is denied, the gateway blocks further attempts to use that tool for the rest of the turn.
+- **Telegram** supports approval buttons and scoped private web searches with source links.
+- **Observatory** lets you filter runs by provider, inspect events and manage interrupted runs from desktop or mobile.
+
+## Observatory
+
+Open a run to inspect its timeline, model requests, tool calls, approvals and available token measurements. A paused run can mean the gateway stopped receiving activity signals. This can happen during a restart.
+
+| Action | When to use it |
+| --- | --- |
+| Resume | Reprocess an interrupted request in the same conversation and execution chain. |
+| Retry | Start a new execution chain for an eligible failed or interrupted request. |
+| Cancel | Close an interrupted run without executing the request again. |
+| Archive | Hide a run from the main list. Restore it from the archive. Archived records are exempt from normal run cleanup. |
+
+Resume and Retry may incur model charges. Both require the original text-only web request in the same open tab, a matching ticket and session, and no prior tool action. Reloading the page clears the in-memory request cache. Older runs, Telegram requests, attachments and Crew runs cannot be replayed this way. Only one successor can be created per run.
+
+If the phase is **ambiguous**, check the external service before taking further action. For example, check Sent mail before sending another copy. The session remains protected against automatic replay.
 
 <h2 align="center">🎬 Demo</h2>
 <h3 align="center">Control your AI agents from Telegram.</h3>
@@ -85,14 +111,20 @@ High and Extra high. The gateway sends `reasoning_effort` with each request.
 The server must support that setting. The gateway applies migration
 `011_live_reasoning.sql` at startup.
 
-### Raspberry Pi updates and LAN access
+### Upgrading an existing installation
 
-From the repository root, run `docker compose up -d --build --no-deps gateway`
-to update an existing deployment. The first build populates the pnpm cache.
-Subsequent source edits reuse dependencies and rebuild the affected stage.
-Open `http://<raspberry-ip>:3000/ui/` using the host port published by Compose.
-The UI uses the same host and port for WebSocket connections. Use HTTPS with
-WebSocket upgrades on untrusted networks to protect the gateway token.
+Back up PostgreSQL, the workspace, data, Compose overrides and encryption keys. Preserve the existing database volume and master key. Check for active runs and pending approvals before restarting. The gateway applies database migrations at startup, including [019_run_controls.sql](apps/gateway/src/storage/pg/migrations/019_run_controls.sql).
+
+For a standard source build on a clean main branch, run the following from the repository root. If an override pins a custom gateway image, review that override first and keep the previous image for rollback.
+
+```bash
+git pull --ff-only origin main
+docker compose up -d --build --no-deps gateway
+docker compose ps
+curl --retry 10 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:3000/healthz
+```
+
+Verify your Lives, scheduled jobs and connectors after startup. The health endpoint reports the internal package version. Use the Git tag to identify milestone M7.4.
 
 ## Skills
 
@@ -110,6 +142,12 @@ Docker network, use `http://searxng:8080`. The instance runs separately.
 Enable the `searxng` skill on the Live that should use it, such as MyAssistant.
 The `searxng.search` tool accepts `query` and optional `max_results` (1–10,
 default 5). Tavily remains available independently.
+
+### Telegram search
+
+For automatic research, set the gateway environment variable `TELEGRAM_AUTO_RESEARCH_BOT` to the exact configured bot ID and allowlist the numeric private chat ID. Enable the search skill and configure SearXNG as described above. Restart the gateway after changing its environment.
+
+Try **Cerca sul web le ultime notizie di Saluzzo e cita le fonti** in a private text chat. For eligible requests the gateway searches first, then gives the model the returned extracts and appends the links. Other actions remain subject to their own approval and isolation rules.
 
 ## Crews
 
@@ -142,14 +180,20 @@ Define safety boundaries for agent execution.
 </p>
 
 ```bash
-git clone https://github.com/flaz78/9lives
-cd 9lives
-docker compose up --build -d
+git clone https://github.com/flaz78/9Lives.git
+cd 9Lives
 ```
 
-Open:
+The supplied Compose file targets Linux ARM64. Before first launch, review `docker-compose.yml` and configure private values for `GATEWAY_TOKEN`, `APP_MASTER_KEY`, the PostgreSQL password and any bridge tokens. Match the database password in `DATABASE_URL`. Keep secrets out of Git. The default gateway token does not enable Observatory.
 
-http://localhost:3000
+Remove the database host port mapping if only the gateway needs access. Restrict the gateway to trusted clients and use HTTPS with WebSocket upgrades for remote access.
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Open [the control UI](http://localhost:3000/ui/) or use `http://<raspberry-ip>:3000/ui/` on your trusted LAN. Connect with your private gateway token.
 
 ---
 
@@ -183,23 +227,13 @@ Explore the full technical documentation:
 
 - 📖 [Technical Guide](docs/technical_guide.MD) — complete overview of architecture, concepts, and setup
   
+- [M7.4 engineering handoff](docs/handoff/9LIVES_HARNESS_M7_4.json)
+- [Runtime compatibility](docs/harness/COMPATIBILITY.md)
+- [M7 UI and test report](docs/harness/reports/M7.md)
+
 # Roadmap
 
-## v0.1
-- core runtime  
-- Lives  
-- Skills  
-- Crews  
-- Lanes  
-- scheduler  
-
-## v0.2
-- dynamic skill loading  
-- plugin system  
-
-## v0.3
-- skill registry  
-- monitoring  
+Future work includes more structured planning and verification, safer recovery across restarts and broader isolated execution support. These are development goals.
 
 ---
 
