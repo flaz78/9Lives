@@ -6,7 +6,7 @@ import { digest } from './runStore.js';
 import { GuardrailEnforcer } from './guardrailEnforcer.js';
 import type { GuardrailDefinition } from './guardrailLoader.js';
 
-const local = new Set(['chat.clearMemory','job.list','job.create','job.update','job.delete','whatsapp.getStatus']);
+const local = new Set(['mcp.liveCapabilities','chat.clearMemory','job.list','job.create','job.update','job.delete','whatsapp.getStatus']);
 const remote = new Map([
     ['browser.extractText',[]],['search.duckduckgo',['duckduckgo.com']],['reddit.search',['www.reddit.com']],
     ...['search','getTrack','getAlbum','getArtist'].map(x =>

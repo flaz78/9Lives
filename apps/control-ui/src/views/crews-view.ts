@@ -13,7 +13,7 @@ interface Crew {
   channels: string[];
   member_live_ids: string[];
   routing_default: boolean;
-  orchestration_mode: 'router_only' | 'pipeline' | 'supervisor_llm';
+  orchestration_mode: 'router_only' | 'pipeline' | 'supervisor_llm' | 'adaptive';
   llm_config_id?: string;
   model_name?: string;
 }
@@ -489,6 +489,7 @@ export class CrewsView extends LitElement {
             <label>Orchestration Mode</label>
             <select @change=${(e: any) => { crew.orchestration_mode = e.target.value; this.requestUpdate(); }}>
               <option value="router_only" ?selected=${(crew.orchestration_mode || 'router_only') === 'router_only'}>Router + Fallback</option>
+              <option value="adaptive" ?selected=${crew.orchestration_mode === 'adaptive'}>Adaptive · text only (opt-in)</option>
               <option value="pipeline" ?selected=${crew.orchestration_mode === 'pipeline'}>Ordered Pipeline</option>
               <option value="supervisor_llm" ?selected=${crew.orchestration_mode === 'supervisor_llm'}>LLM Supervisor</option>
             </select>

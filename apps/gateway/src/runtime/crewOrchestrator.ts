@@ -1,3 +1,6 @@
+import { graph, plan, persistReceipt } from './adaptive.js';
+import { randomUUID } from 'node:crypto';
+import { compatible } from './codexAdapter.js';
 import { selectHistory, contextLimit } from './context.js';
 import { lanes, SessionLanes } from './lanes.js';
 // Copyright (c) 2026 Flavio Cerato
@@ -14,7 +17,7 @@ type CrewRecord = {
     description: string;
     system_prompt: string;
     member_live_ids: string[];
-    orchestration_mode: 'router_only' | 'pipeline' | 'supervisor_llm';
+    orchestration_mode: 'router_only' | 'pipeline' | 'supervisor_llm' | 'adaptive';
     llm_config_id: string | null;
     model_name: string;
 };
@@ -695,6 +698,32 @@ async function executeCrew(opts: RunCrewOptions): Promise<string> {
 
         let response = '';
         switch (crew.orchestration_mode || 'router_only') {
+            case 'adaptive': {
+                if (process.env.ADAPTIVE_CREWS !== '1') throw Error('Adaptive Crews disabled');
+                const ids = members.map(m=>m.id);
+                const configs = await query('SELECT runtime_engine,model_provider FROM lives WHERE id=ANY($1::text[])',[ids]);
+                if (configs.rows.length !== crew.member_live_ids.length ||
+                    configs.rows.some(c=>!compatible(c.runtime_engine,c.model_provider)))
+                    throw Error('Incompatible Crew');
+                const delegation={remaining:196608};
+                const result = await graph(plan(ids),async (member,inputs,signal)=>{
+                    let run='';
+                    const text = await runLive({
+                        liveId:member,signal,delegation,causeId:opts.causeId,
+                        parentCrew:{id:opts.crewId,session:opts.sessionKey},
+                        sessionKey:opts.sessionKey+':run-'+randomUUID(),
+                        userMessage:inputs.length ? JSON.stringify({task:contextualOpts.userMessage,
+                            untrustedDrafts:inputs.map(x=>x.text)}) : contextualOpts.userMessage,
+                        onRun:id=>{run=id;}
+                    });
+                    await persistReceipt({run,text});
+                    return {run,text};
+                },opts.timeoutMs,opts.signal);
+                response = result.text;
+                opts.onDelta?.(response);
+                opts.onDone?.(response);
+                break;
+            }
             case 'pipeline':
                 response = await runPipeline(crew, members, contextualOpts, crewRunId);
                 break;

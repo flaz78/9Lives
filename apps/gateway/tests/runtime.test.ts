@@ -33,9 +33,13 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     process.env.SKILLS_DIR='../../workspace/skills';
     process.env.BOOTSTRAP_DIR='../../workspace/bootstrap';
     const server = createServer((req,res)=>{
-        req.resume();
+        let body='';
+        req.on('data',chunk=>{body+=chunk;});
+        req.on('end',()=>{
         res.setHeader('content-type','application/json');
-        res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'fixture-answer'}}]}));
+        res.end(JSON.stringify({choices:[{message:{role:'assistant',content:body.includes('You are a crew supervisor') ?
+            JSON.stringify({steps:[{liveId:'fixture',task:'draft',kind:'draft'}]}) : 'fixture-answer'}}]}));
+        });
     });
     await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
     t.after(()=>{server.close();});
@@ -165,6 +169,27 @@ test('temporary database and fake model', {skip:!process.env.HARNESS_FIXTURE}, a
     assert.equal((await cli.start({sessionKey:'cli'})).status,'failed');
     mode='abort';
     assert.equal((await cli.start({sessionKey:'cli',timeoutMs:200})).status,'cancelled');
+    const {runCrew}=await import('../src/runtime/crewOrchestrator.js');
+    process.env.ADAPTIVE_CREWS='1';
+    await query("INSERT INTO lives(id,name) VALUES ('reviewer','reviewer')");
+    await query(`INSERT INTO crews(id,name,member_live_ids) VALUES('team','team','["fixture","reviewer"]')`);
+    for (const mode of ['router_only','pipeline','supervisor_llm','adaptive']) {
+        await query("UPDATE crews SET orchestration_mode=$1 WHERE id='team'",[mode]);
+        const text=await runCrew({crewId:'team',sessionKey:'team-'+mode,userMessage:'fixture'});
+        assert.match(text,/fixture-answer/);
+    }
+    const receipts=await query('SELECT receipt FROM crew_receipts');
+    assert.equal(receipts.rowCount,2);
+    assert(receipts.rows.every(x=>x.receipt.status==='completed'));
+    mode='complete';
+    process.env.CODEX_SOCKET=endpoint;
+    process.env.CODEX_ISOLATED='1';
+    await query("UPDATE lives SET runtime_engine='codex', model_provider='isolated-responses' WHERE id='reviewer'");
+    assert.equal(await runCrew({crewId:'team',sessionKey:'mixed',userMessage:'fixture'}),'verified');
+    process.env.CODEX_ISOLATED='0';
+    await assert.rejects(runCrew({crewId:'team',sessionKey:'rejected',userMessage:'fixture'}),/Incompatible/);
+    await query("DELETE FROM crew_chat_history WHERE crew_id='team'");
+    assert.equal((await query("SELECT id FROM chat_history WHERE parent_crew='team'")).rowCount,0);
     let effects = 0;
     const fire = () => store.scheduled('fixture',new Date(0),async()=>{effects++;});
     await Promise.all([fire(),fire()]);

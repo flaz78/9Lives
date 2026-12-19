@@ -1,3 +1,4 @@
+import { startMcp } from './runtime/mcp.js';
 // Copyright (c) 2026 Flavio Cerato
 import 'dotenv/config';
 import http from 'http';
@@ -73,6 +74,7 @@ async function start() {
         process.exit(1);
     });
 
+    startMcp();
     server.listen(PORT, BIND, async () => {
         logger.info(`Gateway listening on ${BIND}:${PORT}`);
 

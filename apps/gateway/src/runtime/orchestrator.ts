@@ -37,6 +37,7 @@ export interface RunOptions {
     signal?: AbortSignal;
     causeId?: string;
     timeoutMs?: number;
+    delegation?: {remaining:number};
     parentCrew?: {id:string,session:string};
     approver?: Approver;
     replayTicket?: string;
@@ -195,9 +196,12 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
             const history = await query(
                 'SELECT role,content FROM chat_history WHERE live_id=$1 AND session_key=$2 ORDER BY id DESC LIMIT 10',
                 [liveId,sessionKey]);
-            const text = await codexTurn(control,live.model_name,JSON.stringify({
+            const prompt = JSON.stringify({
                 live:live.system_prompt,conversation:history.rows.reverse(),request:userMessage
-            }));
+            });
+            if (opts.delegation && (opts.delegation.remaining -= Buffer.byteLength(prompt)+24000)<0)
+                throw Error('Crew budget');
+            const text = await codexTurn(control,live.model_name,prompt);
             signal.throwIfAborted();
             await query(`INSERT INTO chat_history(live_id,session_key,role,content,parent_crew,parent_session)
                 VALUES ($1,$2,'user',$3,$5,$6),($1,$2,'assistant',$4,$5,$6)`,
@@ -264,7 +268,7 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
                 parameters: t.input ?? toolRegistry.getTool(t.name)?.inputSchema,
             }
         })));
-        const filteredTools = Array.isArray(requestedToolNames) && requestedToolNames.length > 0
+        const filteredTools = opts.delegation ? [] : Array.isArray(requestedToolNames) && requestedToolNames.length > 0
             ? tools.filter((tool) => requestedToolNames.includes(tool.function.name.replace(/__/g, '.')))
             : tools;
         const allowedToolNames = new Set(filteredTools.map((tool) => tool.function.name.replace(/__/g, '.')));
@@ -308,10 +312,13 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
                     SELECT id,$2,$3,$4 FROM chat_history WHERE id=$1 ON CONFLICT DO NOTHING`,
                     [history.at(-1).id,window.version,window.ids,window.used]);
             }
+            if (opts.delegation && (opts.delegation.remaining -= Buffer.byteLength(JSON.stringify(window.input))+4096)<0)
+                throw Error('Crew budget');
             const completion = await client.chat.completions.create({
                 model: modelName,
                 ...reasoningParams(modelName, live.reasoning_effort),
                 messages: window.input as any,
+                ...(opts.delegation ? { max_completion_tokens:4096 } : {}),
                 tools: filteredTools.length > 0 ? filteredTools : undefined,
                 tool_choice: filteredTools.length > 0 ? 'auto' : undefined,
             }, { signal });

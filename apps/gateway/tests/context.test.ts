@@ -27,7 +27,8 @@ test('extractive context keeps facts, tasks, provenance and role boundaries',()=
 test('same explicit search task, compact catalog vs all assigned schemas',async()=>{
     const loader = new SkillLoader('../../workspace/skills');
     await loader.loadAll();
-    const skills = loader.getAll();
+    const skills = loader.getAll().filter(s=>s.name!=='mcp'); // Fixed M3 corpus
+    assert(loader.getSkill('mcp'));
     assert.equal(skills.length,24);
     const all = disclose(skills,'@skill:search fixture',false);
     const partial = disclose(skills,'@skill:search fixture',true);

@@ -38,7 +38,7 @@ export class CodexEvents {
     }
 }
 
-export async function codexTurn(control:Control,model:string,prompt:string,endpoint='/engine/codex.sock') {
+export async function codexTurn(control:Control,model:string,prompt:string,endpoint=process.env.CODEX_SOCKET || '/engine/codex.sock') {
     const body = JSON.stringify({model,prompt})+'\n';
     if (Buffer.byteLength(body)>32768) throw Error('Codex request too large');
     const events = new CodexEvents();
