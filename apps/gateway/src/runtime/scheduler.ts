@@ -3,6 +3,7 @@ import { authenticated } from '../ws/authenticated.js';
 ﻿import cron from 'node-cron';
 import { scheduled, recover } from './runStore.js';
 import { query } from '../storage/pg/pool.js';
+import {jobContext,redactBot} from './documents.js';
 import {grant} from './scheduledReports.js';
 import { runLive } from './orchestrator.js';
 import { runCrew } from './crewOrchestrator.js';
@@ -76,7 +77,8 @@ export async function reloadJobs(wss: WebSocketServer) {
                 const baseRunOptions = {
                     causeId, signal,
                     sessionKey,
-                    userMessage: job.prompt || 'Execute your scheduled task.',
+                    channelContext:await jobContext(job.id),
+                    userMessage: redactBot(job.prompt || 'Execute your scheduled task.'),
                     onDelta: (delta: string) => broadcast(wss, 'chat.delta', { sessionKey, delta }),
                     onDone: (text: string) => {
                         broadcast(wss, 'chat.final', { sessionKey, text });

@@ -233,7 +233,15 @@ export class LivesView extends LitElement {
     } catch { }
   }
 
+  @state() private jobFiles?:File[];
+  private resetFiles(){
+    this.jobFiles=undefined;
+    const input=this.shadowRoot?.querySelector<HTMLInputElement>('#job-files');
+    if(input)input.value='';
+  }
+
   private resetJobForm() {
+    this.resetFiles();
     this.newJob = { name: '', cronExpr: '0 9 * * *', prompt: '', startDate: '', endDate: '' };
     this.editingJobId = null;
   }
@@ -246,6 +254,7 @@ export class LivesView extends LitElement {
   }
 
   startEditJob(job: any) {
+    this.resetFiles();
     this.editingJobId = job.id;
     this.newJob = {
       name: job.name || '',
@@ -260,8 +269,15 @@ export class LivesView extends LitElement {
     if (!this.newJob.cronExpr || !this.newJob.prompt) { alert('Cron and Prompt are required'); return; }
     if (!this.editingLive?.id) return;
     try {
+      const attachments=this.jobFiles && await Promise.all(this.jobFiles.map(f=>new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onerror=()=>reject(Error('File non leggibile'));
+        reader.onload=()=>resolve({fileName:f.name,dataUrl:reader.result});
+        reader.readAsDataURL(f);
+      })));
       if (this.editingJobId) {
         await this.ws.request('job.update', {
+          attachments,
           id: this.editingJobId,
           name: this.newJob.name,
           cronExpr: this.newJob.cronExpr,
@@ -271,6 +287,7 @@ export class LivesView extends LitElement {
         });
       } else {
         await this.ws.request('job.create', {
+          attachments,
           liveId: this.editingLive.id,
           name: this.newJob.name,
           cronExpr: this.newJob.cronExpr,
@@ -755,6 +772,20 @@ export class LivesView extends LitElement {
                <input type="text" placeholder="Job Name" .value=${this.newJob.name} @input=${(e: any) => this.newJob.name = e.target.value} />
                <input type="text" placeholder="Cron Expr (e.g.: 0 9 * * *)" .value=${this.newJob.cronExpr} @input=${(e: any) => this.newJob.cronExpr = e.target.value} />
               </div>
+              <label>Allegati del job · max 5 file da 10 MiB
+                <input id="job-files" type="file" multiple accept=".doc,.docx,.pdf,.ppt,.pptx,.xls,.xlsx,.md,.txt,.csv,.tsv,.json,.xml,.log,.markdown,image/*"
+                  @change=${(e:Event)=>{
+                    const input=e.target as HTMLInputElement;
+                    const files=Array.from(input.files??[]);
+                    if(files.length>5||files.some(f=>!f.size||f.size>10485760)){
+                      this.resetFiles();alert('Max 5 file non vuoti da 10 MiB');return;
+                    }
+                    this.jobFiles=files.length?files:undefined;
+                  }}>
+              </label>
+              ${this.editingJobId&&this.jobs.find((j:any)=>j.id===this.editingJobId)?.has_documents?html`
+                <small>${this.jobFiles===undefined?'Allegati già salvati. Seleziona nuovi file per sostituirli.':this.jobFiles.length?'Sostituzione al salvataggio':'Rimozione al salvataggio'}</small>
+                <button type="button" class="btn-secondary" @click=${()=>{this.resetFiles();this.jobFiles=[];}}>Rimuovi allegati</button>`:''}
               <textarea placeholder="Prompt to run (e.g. Send me the daily report)" .value=${this.newJob.prompt} @input=${(e: any) => this.newJob.prompt = e.target.value} style="min-height: 60px;"></textarea>
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center;">
                 <label>From:</label>

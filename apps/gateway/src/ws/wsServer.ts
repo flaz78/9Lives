@@ -1,3 +1,4 @@
+import {jobUpload,decodeUpload,forgetDocuments,redactBot} from '../runtime/documents.js';
 import { authenticated } from '../ws/authenticated.js';
 import { compatible } from '../runtime/codexAdapter.js';
 import { decide, type Approver } from '../runtime/approvals.js';
@@ -839,6 +840,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 'DELETE FROM crew_chat_history WHERE crew_id = $1 AND session_key = $2',
                 [id, sKey]
             );
+            forgetDocuments(sKey);
             ok(ws, req.id, { cleared: true, sessionKey: sKey });
             break;
         }
@@ -847,7 +849,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         case 'job.list': {
             const { liveId, crewId } = req.params;
             const res = liveId
-                ? await query('SELECT * FROM jobs WHERE live_id=$1 ORDER BY created_at ASC', [liveId])
+                ? await query('SELECT jobs.*,EXISTS(SELECT FROM job_documents WHERE job_id=jobs.id) AS has_documents FROM jobs WHERE live_id=$1 ORDER BY created_at ASC', [liveId])
                 : crewId
                     ? await query('SELECT * FROM jobs WHERE crew_id=$1 ORDER BY created_at ASC', [crewId])
                     : await query('SELECT * FROM jobs ORDER BY created_at ASC');
@@ -865,10 +867,12 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 err(ws, req.id, 'INVALID_PARAMS', `Invalid cron expression: ${cronExpr}`);
                 break;
             }
+            if(req.params.attachments!==undefined&&!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
+            const documents=await jobUpload(req.params.attachments);
             const jobId = id ?? crypto.randomUUID();
             await query(
-                'INSERT INTO jobs (id, live_id, crew_id, name, cron_expr, prompt, start_date, end_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-                [jobId, liveId ?? null, crewId ?? null, name ?? '', cronExpr, prompt ?? '', startDate ?? null, endDate ?? null]
+                'WITH created AS (INSERT INTO jobs (id, live_id, crew_id, name, cron_expr, prompt, start_date, end_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id) INSERT INTO job_documents(job_id,ciphertext) SELECT id,$9 FROM created WHERE $9::text IS NOT NULL',
+                [jobId, liveId ?? null, crewId ?? null, name ?? '', cronExpr, redactBot(prompt ?? ''), startDate ?? null, endDate ?? null,documents]
             );
             // Reload scheduler
             const { reloadJobs } = await import('../runtime/scheduler.js');
@@ -892,25 +896,34 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             const hasStartDate = startDate !== undefined;
             const hasEndDate = endDate !== undefined;
 
+            const replacing=req.params.attachments!==undefined;
+            if(replacing&&(!principals.has(ws)||JSON.parse(process.env.REPORT_GRANTS||'{}')[id])){
+                err(ws,req.id,'DENIED','Attachments unavailable for this job');break;
+            }
+            const documents=await jobUpload(req.params.attachments);
             const result = await query(
-                `UPDATE jobs SET
+                `WITH changed AS (UPDATE jobs SET
                     name = COALESCE($2, name),
                     cron_expr = COALESCE($3, cron_expr),
                     prompt = COALESCE($4, prompt),
                     start_date = CASE WHEN $6 THEN $5::timestamptz ELSE start_date END,
                     end_date = CASE WHEN $8 THEN $7::timestamptz ELSE end_date END,
                     enabled = COALESCE($9, enabled)
-                 WHERE id=$1`,
+                 WHERE id=$1 RETURNING id),
+                 removed AS (DELETE FROM job_documents WHERE job_id IN (SELECT id FROM changed) AND $10 AND $11::text IS NULL),
+                 saved AS (INSERT INTO job_documents(job_id,ciphertext) SELECT id,$11 FROM changed WHERE $11::text IS NOT NULL
+                    ON CONFLICT(job_id) DO UPDATE SET ciphertext=excluded.ciphertext,source_message=NULL)
+                 SELECT id FROM changed`,
                 [
                     id,
                     name ?? null,
                     cronExpr ?? null,
-                    prompt ?? null,
+                    prompt==null?null:redactBot(prompt),
                     normalizedStartDate,
                     hasStartDate,
                     normalizedEndDate,
                     hasEndDate,
-                    enabled !== undefined ? Boolean(enabled) : null
+                    enabled !== undefined ? Boolean(enabled) : null,replacing,documents
                 ]
             );
             if (result.rowCount === 0) {
@@ -990,8 +1003,6 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
                 break;
             }
-            ok(ws, req.id, { sessionKey: sKey });
-
             // Process base64 attachments: save to disk and build attachment metadata
             let channelContext: any = undefined;
             if (Array.isArray(rawAttachments) && rawAttachments.length > 0) {
@@ -1000,18 +1011,15 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 const uploadsDir = process.env.CHAT_UPLOADS_DIR ?? pathMod.default.join(process.cwd(), 'workspace', 'storage', 'chat_uploads');
                 await fsp.mkdir(uploadsDir, { recursive: true });
 
+                if(rawAttachments.length>5){err(ws,req.id,'INVALID_PARAMS','Max 5 allegati');break;}
                 const savedAttachments: any[] = [];
                 for (const att of rawAttachments.slice(0, 5)) {
                     try {
                         const { fileName, mimeType, dataUrl, fileSize } = att;
-                        if (!dataUrl || !fileName) continue;
-                        // Extract base64 from data URL: "data:image/jpeg;base64,/9j/..."
-                        const base64Match = String(dataUrl).match(/^data:[^;]+;base64,(.+)$/);
-                        if (!base64Match) continue;
-                        const buffer = Buffer.from(base64Match[1], 'base64');
-                        const safeName = `${Date.now()}_${String(fileName).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+                        const buffer=decodeUpload(att);
+                        const safeName = `${crypto.randomUUID()}_${String(fileName).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
                         const filePath = pathMod.default.join(uploadsDir, safeName);
-                        await fsp.writeFile(filePath, buffer);
+                        await fsp.writeFile(filePath, buffer,{flag:'wx',mode:0o600});
                         savedAttachments.push({
                             path: filePath,
                             mimeType: mimeType || 'application/octet-stream',
@@ -1023,10 +1031,12 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                         logger.error(`Failed to save chat upload: ${uploadErr.message}`);
                     }
                 }
+                if(savedAttachments.length!==rawAttachments.length){err(ws,req.id,'INVALID_PARAMS','Allegato non valido o oltre 10 MiB');break;}
                 if (savedAttachments.length > 0) {
                     channelContext = { attachments: savedAttachments };
                 }
             }
+            ok(ws,req.id,{sessionKey:sKey});
 
             const { runLive } = await import('../runtime/orchestrator.js');
             runLive({
@@ -1079,6 +1089,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 'DELETE FROM chat_history WHERE live_id = $1 AND session_key = $2',
                 [liveId, sKey]
             );
+            forgetDocuments(sKey);
             ok(ws, req.id, { cleared: true, sessionKey: sKey });
             break;
         }

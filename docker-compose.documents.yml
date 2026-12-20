@@ -1,0 +1,25 @@
+# DOC_SOCKET_DIR is an empty private directory owned by uid 1000.
+services:
+  gateway:
+    environment:
+      DOCUMENT_READER: "1"
+    volumes:
+      - ${DOC_SOCKET_DIR:?Set DOC_SOCKET_DIR}:/documents:ro
+  document-reader:
+    build: ./tools/document-reader
+    user: "1000:1000"
+    network_mode: none
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    pids_limit: 24
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      OMP_THREAD_LIMIT: "1"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=96m,mode=1777
+    volumes:
+      - ${DOC_SOCKET_DIR:?Set DOC_SOCKET_DIR}:/ipc:rw

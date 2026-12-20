@@ -154,3 +154,16 @@ test('scheduled reports pin job, schedule, live, recipient and weather date',asy
         assert.throws(()=>forecast(data,'2026-12-21'));
     }finally{if(old===undefined)delete process.env.REPORT_GRANTS;else process.env.REPORT_GRANTS=old;}
 });
+
+test('attachments are bounded, scrub bot credentials and keep follow-up access scoped',async()=>{
+    const {decodeUpload,attachContent,documentsFor,redactBot,forgetDocuments}=await import('../src/runtime/documents.js');
+    assert.equal(decodeUpload({fileName:'x.md',dataUrl:'data:text/plain;base64,SGk='}).toString(),'Hi');
+    assert.throws(()=>decodeUpload({fileName:'empty.txt',dataUrl:'data:,'}));
+    const fake='123456789:'+ 'A'.repeat(35);
+    assert.ok(!redactBot(fake).includes(fake));
+    const parts=attachContent('read', [{name:'x.md',text:'a'.repeat(9900)}],1000);
+    assert.equal(JSON.parse(parts[1].text).parziale,true);
+    assert.equal(JSON.parse(parts[1].text).testo.length,450);
+    forgetDocuments('fixture');
+    assert.deepEqual(await documentsFor({},'fixture','read /etc/passwd',new AbortController().signal),[]);
+});

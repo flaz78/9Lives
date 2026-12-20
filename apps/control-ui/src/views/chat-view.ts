@@ -355,6 +355,7 @@ export class ChatView extends LitElement {
     const files = input.files;
     if (!files || files.length === 0) return;
 
+    if(this.pendingFiles.length+files.length>5){alert('Max 5 allegati');input.value='';return;}
     for (const file of Array.from(files)) {
       // Max 10MB per file
       if (file.size > 10 * 1024 * 1024) {
@@ -446,7 +447,7 @@ export class ChatView extends LitElement {
           ` : ''}
 
           <div class="input-row">
-            <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.csv,.json,.md,.doc,.docx,.xls,.xlsx,.tsv" @change=${(e: Event) => this.onFileSelect(e)} />
+            <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.csv,.json,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.tsv,.markdown,.xml,.log" @change=${(e: Event) => this.onFileSelect(e)} />
             <button class="btn-attach" @click=${() => this.triggerFileInput()} ?disabled=${this.loading} title="Attach file">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>

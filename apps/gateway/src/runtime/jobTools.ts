@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Flavio Cerato
 ﻿import crypto from 'node:crypto';
+import {pack,redactBot} from './documents.js';
 import cron from 'node-cron';
 import { query } from '../storage/pg/pool.js';
 import { toolRegistry } from './toolRegistry.js';
@@ -115,16 +116,17 @@ toolRegistry.register({
 
         const id = crypto.randomUUID();
         await query(
-            'INSERT INTO jobs (id, live_id, crew_id, name, cron_expr, prompt, start_date, end_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+            'WITH created AS (INSERT INTO jobs (id, live_id, crew_id, name, cron_expr, prompt, start_date, end_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id) INSERT INTO job_documents(job_id,ciphertext) SELECT id,$9 FROM created WHERE $9::text IS NOT NULL',
             [
                 id,
                 target.liveId ?? null,
                 target.crewId ?? null,
                 input.name ?? '',
                 input.cronExpr,
-                input.prompt ?? '',
+                redactBot(input.prompt ?? ''),
                 normalizeDateInput(input.startDate) ?? null,
-                normalizeDateInput(input.endDate) ?? null
+                normalizeDateInput(input.endDate) ?? null,
+                target.liveId===ctx.liveId && !target.crewId ? pack(ctx.channelContext?.documents||[]) : null
             ]
         );
 

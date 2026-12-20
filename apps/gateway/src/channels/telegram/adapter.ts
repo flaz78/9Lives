@@ -2,6 +2,7 @@ import { authenticated } from '../../ws/authenticated.js';
 import type { Notice } from '../../runtime/approvals.js';
 import {decisions,privateOwner} from './decisions.js';
 // Copyright (c) 2026 Flavio Cerato
+import {randomUUID} from 'node:crypto';
 import TelegramBot from 'node-telegram-bot-api';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -129,10 +130,16 @@ async function downloadTelegramFile(url: string, targetPath: string): Promise<vo
             }
 
             const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            let size=0;
+            res.on('error',reject);
+            res.on('data',(chunk:Buffer)=>{
+                size+=chunk.length;
+                if(size>10*1024*1024){res.destroy(Error('Max 10 MiB'));return;}
+                chunks.push(chunk);
+            });
             res.on('end', async () => {
                 try {
-                    await fs.writeFile(targetPath, Buffer.concat(chunks));
+                    await fs.writeFile(targetPath, Buffer.concat(chunks),{flag:'wx',mode:0o600});
                     resolve();
                 } catch (err) {
                     reject(err);
@@ -151,13 +158,13 @@ async function downloadTelegramFile(url: string, targetPath: string): Promise<vo
 
 async function collectTelegramAttachments(bot: TelegramBot, msg: any, botId: string, chatId: string): Promise<TelegramAttachment[]> {
     const attachments: TelegramAttachment[] = [];
-    const stamp = Date.now();
+
 
     if (Array.isArray(msg.photo) && msg.photo.length > 0) {
         const photo = msg.photo[msg.photo.length - 1];
         if (photo?.file_id) {
             const fileId = photo.file_id;
-            const fileName = `${botId}_${chatId}_${stamp}_${fileId}${extensionFromMime('image/jpeg', '.jpg')}`;
+            const fileName = `photo_${randomUUID()}${extensionFromMime('image/jpeg', '.jpg')}`;
             const filePath = path.join(TELEGRAM_UPLOADS_DIR, safeFileName(fileName));
             const url = await bot.getFileLink(fileId);
             await downloadTelegramFile(url, filePath);
@@ -173,11 +180,12 @@ async function collectTelegramAttachments(bot: TelegramBot, msg: any, botId: str
     }
 
     if (msg.document?.file_id) {
+        if(msg.document.file_size>10*1024*1024)throw Error('Max 10 MiB');
         const document = msg.document;
         const fileId = document.file_id;
-        const originalName = document.file_name || `${botId}_${chatId}_${stamp}_${fileId}${extensionFromMime(document.mime_type)}`;
+        const originalName = document.file_name || `file_${randomUUID()}${extensionFromMime(document.mime_type)}`;
         const fileName = safeFileName(originalName);
-        const filePath = path.join(TELEGRAM_UPLOADS_DIR, fileName);
+        const filePath = path.join(TELEGRAM_UPLOADS_DIR, randomUUID()+'_'+fileName);
         const url = await bot.getFileLink(fileId);
         await downloadTelegramFile(url, filePath);
         attachments.push({
@@ -198,7 +206,7 @@ function buildTelegramUserMessage(text: string, attachments: TelegramAttachment[
     if (attachments.length === 0) return trimmed;
 
     const summary = attachments
-        .map((item) => `- ${item.kind}: ${item.fileName} (${item.mimeType}) at ${item.path}`)
+        .map((item) => `- ${item.kind}: ${item.fileName} (${item.mimeType})`)
         .join('\n');
 
     const header = "L'utente ha inviato allegati Telegram.";

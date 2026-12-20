@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Flavio Cerato
+import {forgetDocuments} from './documents.js';
 import { query } from '../storage/pg/pool.js';
 import { logger } from '../util/logger.js';
 import { toolRegistry } from './toolRegistry.js';
@@ -32,6 +33,7 @@ toolRegistry.register({
             [ctx.liveId, ctx.sessionKey]
         );
 
+        forgetDocuments(ctx.sessionKey);
         logger.info(`Chat memory cleared for live ${ctx.liveId}, session ${ctx.sessionKey}`);
 
         return {
