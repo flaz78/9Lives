@@ -149,6 +149,14 @@ For automatic research, set the gateway environment variable `TELEGRAM_AUTO_RESE
 
 Try **Cerca sul web le ultime notizie di Saluzzo e cita le fonti** in a private text chat. For eligible requests the gateway searches first, then gives the model the returned extracts and appends the links. Other actions remain subject to their own approval and isolation rules.
 
+A username alone cannot authorize private research. If the Reddit endpoint returns an error, eligible private searches can use indexed Reddit links via SearXNG when both skills are assigned and allowed. These results may be incomplete. Failed web reads no longer lock the conversation when all dispatched tools were verified research operations. Mixed runs still require reconciliation if an external action is uncertain.
+
+### Optional offline browser
+
+Use [docker-compose.reader.yml](docker-compose.reader.yml) alongside the base Compose file and any existing overrides. Set `READER_IMAGE` to the gateway image built from this checkout and `READER_DIR` to an absolute, private, empty directory owned by UID 1000. Include the reader file last and start both `web-reader` and `gateway`.
+
+The gateway retrieves public HTTPS pages and passes HTML over a Unix socket to an unprivileged Chromium container without networking. This mode reads text with scripts disabled. It cannot interact with logged-in sites or take screenshots. Check host support for Docker memory limits before relying on the configured cap.
+
 ## Crews
 
 A **Crew** is a team of Lives working together.
