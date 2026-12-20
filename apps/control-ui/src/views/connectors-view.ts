@@ -1,6 +1,7 @@
+import { tr, LocalizedElement } from '../i18n.js';
 import {surface} from '../surface.js';
 // Copyright (c) 2026 Flavio Cerato
-import { LitElement, html, css } from 'lit';
+import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { iconStyles, msi } from '../icons.js';
 
@@ -42,7 +43,7 @@ const CONNECTORS: Connector[] = [
     type: 'token',
     credKey: 'telegram.bots',
     placeholder: '123456:ABC-DEF...',
-    hint: 'Create a bot on @BotFather and paste the token here.',
+    get hint() { return tr("Create a bot on @BotFather and paste the token here."); },
   },
   {
     id: 'gmail',
@@ -51,7 +52,7 @@ const CONNECTORS: Connector[] = [
     type: 'apppassword',
     credKey: 'google.email',
     placeholder: '',
-    hint: 'Connect Gmail via SMTP/IMAP with App Password (no Cloud Console required).',
+    get hint() { return tr("Connect Gmail via SMTP/IMAP with App Password (no Cloud Console required)."); },
   },
   {
     id: 'whatsapp',
@@ -60,7 +61,7 @@ const CONNECTORS: Connector[] = [
     type: 'whatsapp',
     credKey: 'whatsapp.session',
     placeholder: '',
-    hint: 'Scan the QR with WhatsApp &rarr; Linked Devices &rarr; Link a device.',
+    get hint() { return tr("Scan the QR with WhatsApp → Linked Devices → Link a device."); },
   },
   {
     id: 'googledrive',
@@ -69,7 +70,7 @@ const CONNECTORS: Connector[] = [
     type: 'googledrive',
     credKey: 'google.drive_refresh_token',
     placeholder: '',
-    hint: 'Connect Google Drive via OAuth 2.0 to read and write files.',
+    get hint() { return tr("Connect Google Drive via OAuth 2.0 to read and write files."); },
   },
   {
     id: 'spotify',
@@ -78,7 +79,7 @@ const CONNECTORS: Connector[] = [
     type: 'spotify',
     credKey: 'spotify.client_id',
     placeholder: '',
-    hint: 'Configure Client ID and Client Secret from your Spotify app to use the public catalog.',
+    get hint() { return tr("Configure Client ID and Client Secret from your Spotify app to use the public catalog."); },
   },
   {
     id: 'webhooks',
@@ -87,7 +88,7 @@ const CONNECTORS: Connector[] = [
     type: 'webhooks',
     credKey: 'webhooks.configs',
     placeholder: '',
-    hint: 'Configure one or more webhooks with URL, HTTP method, and API key.',
+    get hint() { return tr("Configure one or more webhooks with URL, HTTP method, and API key."); },
   },
   {
     id: 'searxng',
@@ -96,7 +97,7 @@ const CONNECTORS: Connector[] = [
     type: 'token',
     credKey: 'searxng.base_url',
     placeholder: 'http://searxng:8080',
-    hint: 'Save the instance URL reachable from the gateway. Enable JSON in search.formats.',
+    get hint() { return tr("Save the instance URL reachable from the gateway. Enable JSON in search.formats."); },
   },
   {
     id: 'tavily',
@@ -105,21 +106,21 @@ const CONNECTORS: Connector[] = [
     type: 'tavily',
     credKey: 'tavily.api_key',
     placeholder: 'tvly-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    hint: 'AI-powered web search. Get the API key at app.tavily.com.',
+    get hint() { return tr("AI-powered web search. Get the API key at app.tavily.com."); },
   },
   {
     id: 'printer',
-    name: 'Printer',
+    get name() { return tr("Printer"); },
     icon: ICONS.printer,
     type: 'printer',
     credKey: 'printer.default_name',
-    placeholder: 'Printer name (optional)',
-    hint: 'Configure the preferred printer to use as default for print tools.',
+    get placeholder() { return tr("Printer name (optional)"); },
+    get hint() { return tr("Configure the preferred printer to use as default for print tools."); },
   },
 ];
 
 @customElement('connectors-view')
-export class ConnectorsView extends LitElement {
+export class ConnectorsView extends LocalizedElement {
   @property({ type: Object }) ws: any;
   @state() private savedKeys: string[] = [];
   @state() private tokens: Record<string, string> = {};
@@ -335,13 +336,13 @@ export class ConnectorsView extends LitElement {
     this.saved = { ...this.saved, [connector.id]: false };
     try {
       const value = this.tokens[connector.id]?.trim();
-      if (!value) { this.error = { ...this.error, [connector.id]: 'Enter a value.' }; return; }
+      if (!value) { this.error = { ...this.error, [connector.id]: tr("Enter a value.") }; return; }
       await this.ws.request('creds.set', { key: connector.credKey, value });
       this.saved = { ...this.saved, [connector.id]: true };
       await this.loadSavedKeys();
       setTimeout(() => { this.saved = { ...this.saved, [connector.id]: false }; }, 3000);
     } catch (e: any) {
-      this.error = { ...this.error, [connector.id]: e?.message ?? 'Error saving.' };
+      this.error = { ...this.error, [connector.id]: e?.message ?? tr("Error saving.") };
     } finally {
       this.saving = { ...this.saving, [connector.id]: false };
     }
@@ -350,7 +351,7 @@ export class ConnectorsView extends LitElement {
   render() {
     return html`
       <header>
-        <h2>Connections</h2>
+        <h2>${tr("Connections")}</h2>
       </header>
       <div class="grid">
         ${CONNECTORS.map(c => html`
@@ -359,7 +360,7 @@ export class ConnectorsView extends LitElement {
               <span class="icon">${msi(c.icon)}</span>
               <span class="card-title">${c.name}</span>
               <span class="status-badge ${this._isConfigured(c) ? 'connected' : 'disconnected'}">
-                ${this._isConfigured(c) ? 'CONFIGURED' : 'MISSING'}
+                ${this._isConfigured(c) ? tr("CONFIGURED") : tr("MISSING")}
               </span>
             </div>
             <div class="hint">${c.hint}</div>
@@ -376,7 +377,7 @@ export class ConnectorsView extends LitElement {
             ${c.type === 'tavily'     ? this.renderTavilyForm(c)     : ''}
             ${c.type === 'printer'    ? this.renderPrinterForm(c)    : ''}
             
-            ${this.saved[c.id] ? html`<div class="success">${msi(ICONS.check)} Saved successfully</div>` : ''}
+            ${this.saved[c.id] ? html`<div class="success">${msi(ICONS.check)} ${tr("Saved successfully")}</div>` : ''}
             ${this.error[c.id] ? html`<div class="err">${msi(ICONS.cross)} ${this.error[c.id]}</div>` : ''}
           </div>
         `)}
@@ -393,9 +394,9 @@ export class ConnectorsView extends LitElement {
           return html`
                 <div style="background: #222; padding: 0.75rem; border-radius: 6px; border: 1px solid #6366f1; display: flex; flex-direction: column; gap: 0.5rem;">
                   <input type="text" placeholder="ID" .value=${this.editingBotData.id} @input=${(e: any) => this.editingBotData.id = e.target.value} />
-                  <input type="text" placeholder="Name" .value=${this.editingBotData.name} @input=${(e: any) => this.editingBotData.name = e.target.value} />
-                  <input type="password" placeholder="Token" .value=${this.editingBotData.token} @input=${(e: any) => this.editingBotData.token = e.target.value} />
-                  <input type="text" placeholder="Whitelist" .value=${this.editingBotData.whitelist} @input=${(e: any) => this.editingBotData.whitelist = e.target.value} />
+                  <input type="text" placeholder="${tr("Name")}" .value=${this.editingBotData.name} @input=${(e: any) => this.editingBotData.name = e.target.value} />
+                  <input type="password" placeholder="${tr("Token")}" .value=${this.editingBotData.token} @input=${(e: any) => this.editingBotData.token = e.target.value} />
+                  <input type="text" placeholder="${tr("Whitelist")}" .value=${this.editingBotData.whitelist} @input=${(e: any) => this.editingBotData.whitelist = e.target.value} />
                   <div class="row">
                     <button @click=${() => {
               const next = [...this.telegramBots];
@@ -403,8 +404,8 @@ export class ConnectorsView extends LitElement {
               this.saveTelegramBots(next);
               this.editingBotIndex = null;
               this.editingBotData = null;
-            }}>Save Changes</button>
-                    <button class="secondary" @click=${() => { this.editingBotIndex = null; this.editingBotData = null; }}>Cancel</button>
+            }}>${tr("Save Changes")}</button>
+                    <button class="secondary" @click=${() => { this.editingBotIndex = null; this.editingBotData = null; }}>${tr("Cancel")}</button>
                   </div>
                 </div>
               `;
@@ -415,7 +416,7 @@ export class ConnectorsView extends LitElement {
                   <strong>${b.name}</strong> <span style="font-size: 0.8rem; color: #888;">ID: ${b.id}</span>
                 </div>
                 <div style="font-size: 0.8rem; color: #aaa;">
-                  Whitelist: ${b.whitelist || 'None (All allowed)'}
+                  ${tr("Whitelist:")} ${b.whitelist || tr("None (All allowed)")}
                 </div>
                 <div class="row">
                   <button class="secondary" @click=${() => this.testConnector(c, b.id)} ?disabled=${this.testing[c.id + b.id]}>
@@ -424,12 +425,12 @@ export class ConnectorsView extends LitElement {
                   <button class="secondary" @click=${() => {
             this.editingBotIndex = index;
             this.editingBotData = { ...b };
-          }}>Edit</button>
+          }}>${tr("Edit")}</button>
                   <button class="secondary" @click=${() => {
             const next = [...this.telegramBots];
             next.splice(index, 1);
             this.saveTelegramBots(next);
-          }} style="color: #f87171; border-color: #4d0a0a;">Remove</button>
+          }} style="color: #f87171; border-color: #4d0a0a;">${tr("Remove")}</button>
                 </div>
                 ${this.testResult[c.id + b.id]?.message ? html`
                   <div class="test-result ${this.testResult[c.id + b.id].ok ? 'test-ok' : 'test-fail'}">
@@ -441,22 +442,22 @@ export class ConnectorsView extends LitElement {
       })}
            
            ${!this.showNewBotForm ? html`
-             <button class="secondary" @click=${() => this.showNewBotForm = true}>+ Add Telegram Bot</button>
+             <button class="secondary" @click=${() => this.showNewBotForm = true}>+ ${tr("Add Telegram Bot")}</button>
            ` : html`
              <div style="background: #222; padding: 0.75rem; border-radius: 6px; border: 1px dashed #444; display: flex; flex-direction: column; gap: 0.5rem;">
-               <input type="text" placeholder="ID (e.g.: my_bot_1)" .value=${this.newBot.id} @input=${(e: any) => this.newBot.id = e.target.value} />
-               <input type="text" placeholder="Bot Name (e.g.: Assistant)" .value=${this.newBot.name} @input=${(e: any) => this.newBot.name = e.target.value} />
-               <input type="password" placeholder="Token from @BotFather" .value=${this.newBot.token} @input=${(e: any) => this.newBot.token = e.target.value} />
-               <input type="text" placeholder="Whitelist USER IDs (comma-separated, empty=all)" .value=${this.newBot.whitelist} @input=${(e: any) => this.newBot.whitelist = e.target.value} />
+               <input type="text" placeholder="${tr("ID (e.g.: my_bot_1)")}" .value=${this.newBot.id} @input=${(e: any) => this.newBot.id = e.target.value} />
+               <input type="text" placeholder="${tr("Bot Name (e.g.: Assistant)")}" .value=${this.newBot.name} @input=${(e: any) => this.newBot.name = e.target.value} />
+               <input type="password" placeholder="${tr("Token from @BotFather")}" .value=${this.newBot.token} @input=${(e: any) => this.newBot.token = e.target.value} />
+               <input type="text" placeholder="${tr("Whitelist USER IDs (comma-separated, empty=all)")}" .value=${this.newBot.whitelist} @input=${(e: any) => this.newBot.whitelist = e.target.value} />
                <div class="row">
                  <button @click=${() => {
-            if (!this.newBot.id || !this.newBot.token) { alert('ID and Token are required'); return; }
+            if (!this.newBot.id || !this.newBot.token) { alert(tr("ID and Token are required")); return; }
             const next = [...this.telegramBots, { ...this.newBot }];
             this.saveTelegramBots(next);
             this.showNewBotForm = false;
             this.newBot = { id: '', name: '', token: '', whitelist: '' };
-          }}>Save Bot</button>
-                 <button class="secondary" @click=${() => this.showNewBotForm = false}>Cancel</button>
+          }}>${tr("Save Bot")}</button>
+                 <button class="secondary" @click=${() => this.showNewBotForm = false}>${tr("Cancel")}</button>
                </div>
              </div>
            `}
@@ -474,12 +475,12 @@ export class ConnectorsView extends LitElement {
           @keydown=${(e: any) => e.key === 'Enter' && this.saveToken(c)}
         />
         <button @click=${() => this.saveToken(c)} ?disabled=${this.saving[c.id]}>
-          ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : 'Save'}
+          ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : tr("Save")}
         </button>
       </div>
       ${c.id === 'searxng' ? html`
         <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id] || this.saving[c.id]}>
-          ${this.testing[c.id] ? 'Testing...' : 'Test saved URL'}
+          ${this.testing[c.id] ? tr("Testing...") : tr("Test saved URL")}
         </button>
         ${this.testResult[c.id]?.message ? html`<div class="test-result ${this.testResult[c.id].ok ? 'test-ok' : 'test-fail'}">${this.testResult[c.id].message}</div>` : ''}
       ` : ''}
@@ -492,7 +493,7 @@ export class ConnectorsView extends LitElement {
       await this.ws.request('creds.set', { key: 'telegram.bots', value: bots });
       await this.loadSavedKeys();
     } catch (e) {
-      alert('Error saving bots: ' + e);
+      alert(tr("Error saving bots:") + " " + e);
     }
   }
 
@@ -505,15 +506,15 @@ export class ConnectorsView extends LitElement {
       if (botId) payload.botId = botId;
       const res = await this.ws.request('creds.test', payload);
       if (res.ok) {
-        let msg = 'Connection successful!';
+        let msg = tr("Connection successful!");
         if (res.bot) msg += `\nBot: @${res.bot.username} - ${res.bot.first_name}`;
         else if (res.message) msg += `\n${res.message}`;
         this.testResult = { ...this.testResult, [testKey]: { ok: true, message: msg } };
       } else {
-        this.testResult = { ...this.testResult, [testKey]: { ok: false, message: res.message ?? 'Test failed' } };
+        this.testResult = { ...this.testResult, [testKey]: { ok: false, message: res.message ?? tr("Test failed") } };
       }
     } catch (e: any) {
-      const msg = e?.message ?? JSON.stringify(e) ?? 'Unknown error';
+      const msg = e?.message ?? JSON.stringify(e) ?? tr("Unknown error");
       this.testResult = { ...this.testResult, [testKey]: { ok: false, message: msg } };
     } finally {
       this.testing = { ...this.testing, [testKey]: false };
@@ -553,20 +554,20 @@ export class ConnectorsView extends LitElement {
             </div>
             <div style="font-size: 0.78rem; color: #aaa; word-break: break-all;">${hook.url}</div>
             <div style="font-size: 0.75rem; color: #666;">ID: ${hook.id}</div>
-            ${hook.bodyTemplate !== undefined ? html`<div style="font-size: 0.75rem; color: #8b9bb5;">Body template: configured</div>` : ''}
+            ${hook.bodyTemplate !== undefined ? html`<div style="font-size: 0.75rem; color: #8b9bb5;">${tr("Body template: configured")}</div>` : ''}
             <div class="row">
-              <button class="secondary" @click=${() => this.removeWebhook(index)}>Remove</button>
+              <button class="secondary" @click=${() => this.removeWebhook(index)}>${tr("Remove")}</button>
             </div>
           </div>
         `)}
 
         ${!this.showNewWebhookForm ? html`
-          <button class="secondary" @click=${() => this.showNewWebhookForm = true}>+ Add Webhook</button>
+          <button class="secondary" @click=${() => this.showNewWebhookForm = true}>+ ${tr("Add Webhook")}</button>
         ` : html`
           <div style="background: #222; padding: 0.75rem; border-radius: 6px; border: 1px dashed #444; display: flex; flex-direction: column; gap: 0.5rem;">
-            <input type="text" placeholder="ID (e.g.: crm_create_lead)" .value=${this.newWebhook.id} @input=${(e: any) => this.newWebhook.id = e.target.value} />
-            <input type="text" placeholder="Name (e.g.: CRM Create Lead)" .value=${this.newWebhook.name} @input=${(e: any) => this.newWebhook.name = e.target.value} />
-            <input type="text" placeholder="URL (e.g.: https://example.com/webhook)" .value=${this.newWebhook.url} @input=${(e: any) => this.newWebhook.url = e.target.value} />
+            <input type="text" placeholder="${tr("ID (e.g.: crm_create_lead)")}" .value=${this.newWebhook.id} @input=${(e: any) => this.newWebhook.id = e.target.value} />
+            <input type="text" placeholder="${tr("Name (e.g.: CRM Create Lead)")}" .value=${this.newWebhook.name} @input=${(e: any) => this.newWebhook.name = e.target.value} />
+            <input type="text" placeholder="${tr("URL (e.g.: https://example.com/webhook)")}" .value=${this.newWebhook.url} @input=${(e: any) => this.newWebhook.url = e.target.value} />
             <select style="background:#111; border:1px solid #444; border-radius:6px; color:#eee; padding:0.5rem 0.75rem;" .value=${this.newWebhook.method} @change=${(e: any) => this.newWebhook.method = e.target.value}>
               <option value="GET">GET</option>
               <option value="POST">POST</option>
@@ -574,7 +575,7 @@ export class ConnectorsView extends LitElement {
               <option value="PATCH">PATCH</option>
               <option value="DELETE">DELETE</option>
             </select>
-            <input type="password" placeholder="API Key" .value=${this.newWebhook.apiKey} @input=${(e: any) => this.newWebhook.apiKey = e.target.value} />
+            <input type="password" placeholder="${tr("API Key")}" .value=${this.newWebhook.apiKey} @input=${(e: any) => this.newWebhook.apiKey = e.target.value} />
             <textarea
               rows="5"
               placeholder='Body JSON template (optional) e.g.: {"type":"lead","source":"9lives"}'
@@ -583,8 +584,8 @@ export class ConnectorsView extends LitElement {
               @input=${(e: any) => this.newWebhook.bodyTemplate = e.target.value}
             ></textarea>
             <div class="row">
-              <button @click=${() => this.addWebhook()}>Save Webhook</button>
-              <button class="secondary" @click=${() => this.showNewWebhookForm = false}>Cancel</button>
+              <button @click=${() => this.addWebhook()}>${tr("Save Webhook")}</button>
+              <button class="secondary" @click=${() => this.showNewWebhookForm = false}>${tr("Cancel")}</button>
             </div>
           </div>
         `}
@@ -602,7 +603,7 @@ export class ConnectorsView extends LitElement {
       await this.loadSavedKeys();
       setTimeout(() => { this.saved = { ...this.saved, [c.id]: false }; }, 3000);
     } catch (e: any) {
-      this.error = { ...this.error, [c.id]: e?.message ?? 'Error saving.' };
+      this.error = { ...this.error, [c.id]: e?.message ?? tr("Error saving.") };
     } finally {
       this.saving = { ...this.saving, [c.id]: false };
     }
@@ -613,14 +614,14 @@ export class ConnectorsView extends LitElement {
       <div style="display: flex; flex-direction: column; gap: 0.6rem;">
         <input
           type="text"
-          placeholder="Default printer name (optional)"
+          placeholder="${tr("Default printer name (optional)")}"
           .value=${this.printerDefaultName}
           @input=${(e: any) => { this.printerDefaultName = e.target.value; }}
           @keydown=${(e: any) => e.key === 'Enter' && this.savePrinterConfig(c)}
         />
         <div class="row">
           <button @click=${() => this.savePrinterConfig(c)} ?disabled=${this.saving[c.id]}>
-            ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : 'Save'}
+            ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : tr("Save")}
           </button>
           <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id]}>
             ${this.testing[c.id] ? html`${msi(ICONS.hourglass)}...` : html`${msi(ICONS.plug)} Test Printer`}
@@ -632,7 +633,7 @@ export class ConnectorsView extends LitElement {
           </div>
         ` : ''}
         <div class="hint">
-          If you leave it empty, the default system printer will be used.
+          ${tr("If you leave it empty, the default system printer will be used.")}
         </div>
       </div>
     `;
@@ -644,7 +645,7 @@ export class ConnectorsView extends LitElement {
       this.webhookConfigs = next;
       await this.loadSavedKeys();
     } catch (e) {
-      alert('Error saving webhooks: ' + e);
+      alert(tr("Error saving webhooks:") + " " + e);
     }
   }
 
@@ -659,7 +660,7 @@ export class ConnectorsView extends LitElement {
     };
 
     if (!hook.id || !hook.url || !hook.method || !hook.apiKey) {
-      alert('ID, URL, method and API key are required');
+      alert(tr("ID, URL, method and API key are required"));
       return;
     }
 
@@ -668,7 +669,7 @@ export class ConnectorsView extends LitElement {
       try {
         parsedBodyTemplate = JSON.parse(hook.bodyTemplate);
       } catch {
-        alert('Body JSON is not valid. Please correct the JSON template.');
+        alert(tr("Body JSON is not valid. Please correct the JSON template."));
         return;
       }
     }
@@ -698,27 +699,27 @@ export class ConnectorsView extends LitElement {
       <div style="display: flex; flex-direction: column; gap: 0.6rem;">
         <input
           type="text"
-          placeholder="Spotify Client ID"
+          placeholder="${tr("Spotify Client ID")}"
           .value=${this.spotifyClientId}
           @input=${(e: any) => { this.spotifyClientId = e.target.value; }}
         />
         <input
           type="password"
-          placeholder="Spotify Client Secret"
+          placeholder="${tr("Spotify Client Secret")}"
           .value=${this.spotifyClientSecret}
           @input=${(e: any) => { this.spotifyClientSecret = e.target.value; }}
           @keydown=${(e: any) => e.key === 'Enter' && this.saveSpotifyCreds(c)}
         />
         <div class="row">
           <button @click=${() => this.saveSpotifyCreds(c)} ?disabled=${this.saving[c.id]}>
-            ${this.saving[c.id] ? 'Saving...' : 'Save'}
+            ${this.saving[c.id] ? tr("Saving...") : tr("Save")}
           </button>
           <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id]}>
-            ${this.testing[c.id] ? '...' : 'Test Connection'}
+            ${this.testing[c.id] ? '...' : tr("Test Connection")}
           </button>
         </div>
         <div class="hint" style="margin-top: 0.25rem;">
-          Create an app on Spotify Developer Dashboard and copy the Client ID and Client Secret.
+          ${tr("Create an app on Spotify Developer Dashboard and copy the Client ID and Client Secret.")}
         </div>
       </div>
     `;
@@ -731,15 +732,15 @@ export class ConnectorsView extends LitElement {
     try {
       const clientId = this.spotifyClientId.trim();
       const clientSecret = this.spotifyClientSecret.trim();
-      if (!clientId) { this.error = { ...this.error, [c.id]: 'Please enter the Spotify Client ID.' }; return; }
-      if (!clientSecret) { this.error = { ...this.error, [c.id]: 'Please enter the Spotify Client Secret.' }; return; }
+      if (!clientId) { this.error = { ...this.error, [c.id]: tr("Please enter the Spotify Client ID.") }; return; }
+      if (!clientSecret) { this.error = { ...this.error, [c.id]: tr("Please enter the Spotify Client Secret.") }; return; }
       await this.ws.request('creds.set', { key: 'spotify.client_id', value: clientId });
       await this.ws.request('creds.set', { key: 'spotify.client_secret', value: clientSecret });
       this.saved = { ...this.saved, [c.id]: true };
       await this.loadSavedKeys();
       setTimeout(() => { this.saved = { ...this.saved, [c.id]: false }; }, 3000);
     } catch (e: any) {
-      this.error = { ...this.error, [c.id]: e?.message ?? 'Error saving.' };
+      this.error = { ...this.error, [c.id]: e?.message ?? tr("Error saving.") };
     } finally {
       this.saving = { ...this.saving, [c.id]: false };
     }
@@ -757,13 +758,13 @@ export class ConnectorsView extends LitElement {
         />
         <div class="row">
           <button @click=${() => this.saveTavilyCreds(c)} ?disabled=${this.saving[c.id]}>
-            ${this.saving[c.id] ? 'Saving...' : 'Save'}
+            ${this.saving[c.id] ? tr("Saving...") : tr("Save")}
           </button>
           <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id]}>
-            ${this.testing[c.id] ? '...' : 'Test Connection'}
+            ${this.testing[c.id] ? '...' : tr("Test Connection")}
           </button>
         </div>
-        ${this.saved[c.id] ? html`<div class="success">${msi(ICONS.check)} API key Tavily saved successfully</div>` : ''}
+        ${this.saved[c.id] ? html`<div class="success">${msi(ICONS.check)} ${tr("API key Tavily saved successfully")}</div>` : ''}
         ${this.error[c.id] ? html`<div class="err">${msi(ICONS.cross)} ${this.error[c.id]}</div>` : ''}
         ${this.testResult[c.id]?.message ? html`
           <div class="test-result ${this.testResult[c.id].ok ? 'test-ok' : 'test-fail'}">
@@ -771,7 +772,7 @@ export class ConnectorsView extends LitElement {
           </div>
         ` : ''}
         <div class="hint" style="margin-top: 0.25rem;">
-          Obtain the API key from <strong>app.tavily.com</strong> &rarr; API Keys.
+          ${tr("Obtain the API key from")} <strong>app.tavily.com</strong> → ${tr("API Keys.")}
         </div>
       </div>
     `;
@@ -783,13 +784,13 @@ export class ConnectorsView extends LitElement {
     this.saved  = { ...this.saved,  [c.id]: false };
     try {
       const apiKey = this.tavilyApiKey.trim();
-      if (!apiKey) { this.error = { ...this.error, [c.id]: 'Please enter the Tavily API key.' }; return; }
+      if (!apiKey) { this.error = { ...this.error, [c.id]: tr("Please enter the Tavily API key.") }; return; }
       await this.ws.request('creds.set', { key: 'tavily.api_key', value: apiKey });
       this.saved = { ...this.saved, [c.id]: true };
       await this.loadSavedKeys();
       setTimeout(() => { this.saved = { ...this.saved, [c.id]: false }; }, 3000);
     } catch (e: any) {
-      this.error = { ...this.error, [c.id]: e?.message ?? 'Error saving.' };
+      this.error = { ...this.error, [c.id]: e?.message ?? tr("Error saving.") };
     } finally {
       this.saving = { ...this.saving, [c.id]: false };
     }
@@ -800,26 +801,26 @@ export class ConnectorsView extends LitElement {
       <div style="display: flex; flex-direction: column; gap: 0.6rem;">
         <input
           type="email"
-          placeholder="Your Gmail address (e.g.: mario@gmail.com)"
+          placeholder="${tr("Your Gmail address (e.g.: mario@gmail.com)")}"
           .value=${this.gmailEmail}
           @input=${(e: any) => { this.gmailEmail = e.target.value; }}
         />
         <input
           type="password"
-          placeholder="App Password (16 characters, no spaces)"
+          placeholder="${tr("App Password (16 characters, no spaces)")}"
           .value=${this.gmailAppPassword}
           @input=${(e: any) => { this.gmailAppPassword = e.target.value; }}
           @keydown=${(e: any) => e.key === 'Enter' && this.saveGmailCreds(c)}
         />
         <div class="row">
           <button @click=${() => this.saveGmailCreds(c)} ?disabled=${this.saving[c.id]}>
-            ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : 'Save'}
+            ${this.saving[c.id] ? html`${msi(ICONS.save)} Saving...` : tr("Save")}
           </button>
           <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id]}>
             ${this.testing[c.id] ? html`${msi(ICONS.hourglass)}...` : html`${msi(ICONS.plug)} Test Connection`}
           </button>
         </div>
-        ${this.saved[c.id]  ? html`<div class="success">${msi(ICONS.check)} Gmail credentials saved successfully</div>` : ''}
+        ${this.saved[c.id]  ? html`<div class="success">${msi(ICONS.check)} ${tr("Gmail credentials saved successfully")}</div>` : ''}
         ${this.error[c.id]  ? html`<div class="err">${msi(ICONS.cross)} ${this.error[c.id]}</div>` : ''}
         ${this.testResult[c.id]?.message ? html`
           <div class="test-result ${this.testResult[c.id].ok ? 'test-ok' : 'test-fail'}">
@@ -827,7 +828,7 @@ export class ConnectorsView extends LitElement {
           </div>
         ` : ''}
         <div class="hint" style="margin-top: 0.25rem;">
-          How to get the App Password: Google account &rarr; Security &rarr; 2-Step Verification &rarr; App Password
+          ${tr("How to get the App Password: Google account → Security → 2-Step Verification → App Password")}
         </div>
       </div>
     `;
@@ -840,15 +841,15 @@ export class ConnectorsView extends LitElement {
     try {
       const email    = this.gmailEmail.trim();
       const password = this.gmailAppPassword.replace(/\s/g, ''); // rimuovi eventuali spazi
-      if (!email)    { this.error = { ...this.error, [c.id]: 'Please enter your Gmail address.' }; return; }
-      if (!password) { this.error = { ...this.error, [c.id]: 'Please enter the App Password.' }; return; }
+      if (!email)    { this.error = { ...this.error, [c.id]: tr("Please enter your Gmail address.") }; return; }
+      if (!password) { this.error = { ...this.error, [c.id]: tr("Please enter the App Password.") }; return; }
       await this.ws.request('creds.set', { key: 'google.email',        value: email });
       await this.ws.request('creds.set', { key: 'google.app_password', value: password });
       this.saved = { ...this.saved, [c.id]: true };
       await this.loadSavedKeys();
       setTimeout(() => { this.saved = { ...this.saved, [c.id]: false }; }, 3000);
     } catch (e: any) {
-      this.error = { ...this.error, [c.id]: e?.message ?? 'Error saving.' };
+      this.error = { ...this.error, [c.id]: e?.message ?? tr("Error saving.") };
     } finally {
       this.saving = { ...this.saving, [c.id]: false };
     }
@@ -858,7 +859,7 @@ export class ConnectorsView extends LitElement {
     return html`
       <div class="row">
         <button @click=${() => window.open('/oauth/google/start', '_blank')}>
-          Access with Google
+          ${tr("Access with Google")}
         </button>
       </div>
     `;
@@ -867,8 +868,8 @@ export class ConnectorsView extends LitElement {
   private renderDeviceButton(_c: Connector) {
     return html`
       <div class="row">
-        <button class="secondary" @click=${() => alert('Use the whatsapp type for QR code configuration.')}>
-          Mostra QR
+        <button class="secondary" @click=${() => alert(tr("Use the whatsapp type for QR code configuration."))}>
+          ${tr("Mostra QR")}
         </button>
       </div>
     `;
@@ -879,7 +880,7 @@ export class ConnectorsView extends LitElement {
     this.driveAuthUrl     = null;
     this.driveAuthWaiting = false;
     if (!this.driveClientId.trim() || !this.driveClientSecret.trim()) {
-      this.driveAuthError = 'Please enter Client ID and Client Secret.';
+      this.driveAuthError = tr("Please enter Client ID and Client Secret.");
       return;
     }
     try {
@@ -891,19 +892,19 @@ export class ConnectorsView extends LitElement {
       this.driveAuthWaiting = true;
       window.open(res.authUrl, '_blank');
     } catch (e: any) {
-      this.driveAuthError = e?.message ?? 'Errore avvio autorizzazione.';
+      this.driveAuthError = e?.message ?? tr("Errore avvio autorizzazione.");
     }
   }
 
   async revokeDriveAuth() {
-    if (!confirm('Remove Google Drive authorization?')) return;
+    if (!confirm(tr("Remove Google Drive authorization?"))) return;
     try {
       await this.ws.request('googledrive.revokeAuth');
       this.driveAuthorized  = false;
       this.driveAuthUrl     = null;
       this.driveAuthWaiting = false;
     } catch (e: any) {
-      alert('Errore: ' + (e?.message ?? e));
+      alert(tr("Errore:") + " " + (e?.message ?? e));
     }
   }
 
@@ -913,53 +914,53 @@ export class ConnectorsView extends LitElement {
 
         ${this.driveAuthorized ? html`
           <div style="color: #34d399; font-size: 0.95rem; font-weight: 600; text-align: center;">
-            ${msi(ICONS.check)} Google Drive autorizzato
+            ${msi(ICONS.check)} ${tr("Google Drive autorizzato")}
           </div>
           <button class="secondary" style="color: #f87171; border-color: #4d0a0a;"
             @click=${() => this.revokeDriveAuth()}>
-            Revoke Authorization
+            ${tr("Revoke Authorization")}
           </button>
 
         ` : this.driveAuthWaiting ? html`
           <div style="color: #f59e0b; font-size: 0.85rem; text-align: center; line-height: 1.5;">
-            ${msi(ICONS.hourglass)} In attesa di autorizzazione nel browser...<br/>
-            <span style="font-size: 0.78rem; color: #888;">Dopo aver autorizzato su Google, questa pagina si aggiornerà automaticamente.</span>
+            ${msi(ICONS.hourglass)} ${tr("In attesa di autorizzazione nel browser...")}<br/>
+            <span style="font-size: 0.78rem; color: #888;">${tr("Dopo aver autorizzato su Google, questa pagina si aggiornerà automaticamente.")}</span>
           </div>
           <button class="secondary" @click=${() => window.open(this.driveAuthUrl!, '_blank')}>
-            Riapri finestra di autorizzazione
+            ${tr("Riapri finestra di autorizzazione")}
           </button>
 
         ` : html`
           <div style="font-size: 0.82rem; color: #888; line-height: 1.5;">
-            Credentials of type <strong style="color:#aaa">App desktop</strong> from Google Cloud Console.
+            ${tr("Credentials of type")} <strong style="color:#aaa">${tr("App desktop")}</strong> ${tr("from Google Cloud Console.")}
           </div>
           <input
             type="text"
-            placeholder="Client ID (es: 123456-abc.apps.googleusercontent.com)"
+            placeholder="${tr("Client ID (es: 123456-abc.apps.googleusercontent.com)")}"
             .value=${this.driveClientId}
             @input=${(e: any) => { this.driveClientId = e.target.value; }}
           />
           <input
             type="password"
-            placeholder="Client Secret"
+            placeholder="${tr("Client Secret")}"
             .value=${this.driveClientSecret}
             @input=${(e: any) => { this.driveClientSecret = e.target.value; }}
           />
           <button @click=${() => this.startDriveAuth()}>
-            ${msi(ICONS.key)} Authorize Google Drive
+            ${msi(ICONS.key)} ${tr("Authorize Google Drive")}
           </button>
           ${this.driveAuthError ? html`<div class="err">${msi(ICONS.cross)} ${this.driveAuthError}</div>` : ''}
 
           <details style="margin-top: 0.25rem;">
-            <summary style="font-size: 0.78rem; color: #b6c4df; cursor: pointer;">How to get Client ID and Secret ${msi(ICONS.caret)}</summary>
+            <summary style="font-size: 0.78rem; color: #b6c4df; cursor: pointer;">${tr("How to get Client ID and Secret")} ${msi(ICONS.caret)}</summary>
             <ol style="font-size: 0.78rem; color: #888; line-height: 1.8; margin: 0.5rem 0 0 1rem; padding: 0;">
-              <li>Vai su <a href="https://console.cloud.google.com" target="_blank" style="color:#6366f1">console.cloud.google.com</a></li>
-              <li>Crea un nuovo progetto (o selezionane uno esistente)</li>
-              <li><strong>API e servizi &rarr; Libreria</strong> &rarr; cerca "Google Drive API" &rarr; Abilita</li>
-              <li><strong>APIs & Services &rarr; Credentials</strong> &rarr; Create credentials &rarr; OAuth client ID</li>
-              <li>Tipo applicazione: <strong>App desktop</strong> &rarr; copia Client ID e Client Secret</li>
-              <li><strong>Schermata consenso OAuth</strong>: aggiungi la tua email come utente di test</li>
-              <li>Add <code>http://localhost:18789</code> as authorized redirect URI (if required)</li>
+              <li>${tr("Vai su")} <a href="https://console.cloud.google.com" target="_blank" style="color:#6366f1">console.cloud.google.com</a></li>
+              <li>${tr("Crea un nuovo progetto (o selezionane uno esistente)")}</li>
+              <li><strong>${tr("API e servizi → Libreria")}</strong> → ${tr("cerca \"Google Drive API\" → Abilita")}</li>
+              <li><strong>${tr("APIs & Services → Credentials")}</strong> → ${tr("Create credentials → OAuth client ID")}</li>
+              <li>${tr("Tipo applicazione:")} <strong>${tr("App desktop")}</strong> → ${tr("copia Client ID e Client Secret")}</li>
+              <li><strong>${tr("Schermata consenso OAuth")}</strong>: ${tr("aggiungi la tua email come utente di test")}</li>
+              <li>${tr("Add")} <code>http://localhost:18789</code> ${tr("as authorized redirect URI (if required)")}</li>
             </ol>
           </details>
         `}
@@ -980,7 +981,7 @@ export class ConnectorsView extends LitElement {
       this.whatsAppWhitelistSaved = true;
       setTimeout(() => { this.whatsAppWhitelistSaved = false; }, 3000);
     } catch (e: any) {
-      alert('Error saving whitelist: ' + (e?.message ?? e));
+      alert(tr("Error saving whitelist:") + " " + (e?.message ?? e));
     } finally {
       this.whatsAppWhitelistSaving = false;
     }
@@ -995,7 +996,7 @@ export class ConnectorsView extends LitElement {
 
         ${this.whatsAppStatus === 'connected' ? html`
           <div style="color: #34d399; font-size: 0.95rem; font-weight: 600;">
-            ${msi(ICONS.check)} Connesso${this.whatsAppUser ? html` come <code style="font-size:0.8rem">${this.whatsAppUser}</code>` : ''}
+            ${msi(ICONS.check)} ${tr("Connesso")}${this.whatsAppUser ? html` come <code style="font-size:0.8rem">${this.whatsAppUser}</code>` : ''}
           </div>
           <button class="secondary" @click=${() => this.testConnector(c)} ?disabled=${this.testing[c.id]}>
             ${this.testing[c.id] ? html`${msi(ICONS.hourglass)}...` : html`${msi(ICONS.plug)} Test Connection`}
@@ -1003,24 +1004,24 @@ export class ConnectorsView extends LitElement {
 
         ` : this.whatsAppStatus === 'qr' && this.whatsAppQR ? html`
           <div style="font-size: 0.82rem; color: #aaa;">
-            Apri WhatsApp &rarr; ${msi(ICONS.menu)} &rarr; Dispositivi Collegati &rarr; Collega un dispositivo
+            ${tr("Apri WhatsApp →")} ${msi(ICONS.menu)} → ${tr("Dispositivi Collegati → Collega un dispositivo")}
           </div>
           <img
             src="${this.whatsAppQR}"
-            alt="QR WhatsApp"
+            alt="${tr("QR WhatsApp")}"
             style="width: 200px; height: 200px; border-radius: 8px; background: #fff; padding: 6px;"
           />
           <div style="font-size: 0.75rem; color: #666;">
-            The QR code updates automatically every ~20 seconds
+            ${tr("The QR code updates automatically every ~20 seconds")}
           </div>
 
         ` : this.whatsAppStatus === 'connecting' ? html`
-          <div style="color: #f59e0b; font-size: 0.9rem;">${msi(ICONS.hourglass)} Connection in progress...</div>
+          <div style="color: #f59e0b; font-size: 0.9rem;">${msi(ICONS.hourglass)} ${tr("Connection in progress...")}</div>
 
         ` : html`
           <div style="color: #888; font-size: 0.85rem;">
-            WhatsApp not connected.<br/>
-            Make sure the gateway is started with <code>WHATSAPP_ENABLED=true</code>.
+            ${tr("WhatsApp not connected.")}<br/>
+            ${tr("Make sure the gateway is started with")} <code>WHATSAPP_ENABLED=true</code>.
           </div>
         `}
 
@@ -1036,29 +1037,29 @@ export class ConnectorsView extends LitElement {
       <div style="display: flex; flex-direction: column; gap: 0.5rem;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <span style="font-size: 0.85rem; font-weight: 600; color: #ccc;">
-            Number Whitelist
+            ${tr("Number Whitelist")}
           </span>
           ${whitelistCount > 0
-            ? html`<span style="font-size: 0.75rem; color: #6366f1;">${whitelistCount} number(s) configured</span>`
-            : html`<span style="font-size: 0.75rem; color: #f87171;">${msi(ICONS.warning)} No restrictions - replies to everyone</span>`
+            ? html`<span style="font-size: 0.75rem; color: #6366f1;">${whitelistCount} ${tr("number(s) configured")}</span>`
+            : html`<span style="font-size: 0.75rem; color: #f87171;">${msi(ICONS.warning)} ${tr("No restrictions - replies to everyone")}</span>`
           }
         </div>
         <textarea
           rows="4"
-          placeholder="Enter one number per line with international prefix:&#10;393312345678&#10;393398765432&#10;&#10;Leave empty = replies to everyone"
+          placeholder="${tr("Enter one number per line with international prefix:&#10;393312345678&#10;393398765432&#10;&#10;Leave empty = replies to everyone")}"
           style="background:#111; border:1px solid #444; border-radius:6px; color:#eee; padding:0.5rem 0.75rem; font-size:0.82rem; font-family:monospace; resize:vertical; width:100%; box-sizing:border-box;"
           .value=${this.whatsAppWhitelist}
           @input=${(e: any) => { this.whatsAppWhitelist = e.target.value; }}
         ></textarea>
         <div class="row">
           <button @click=${() => this.saveWhatsAppWhitelist()} ?disabled=${this.whatsAppWhitelistSaving}>
-            ${this.whatsAppWhitelistSaving ? html`${msi(ICONS.save)} Saving...` : 'Save Whitelist'}
+            ${this.whatsAppWhitelistSaving ? html`${msi(ICONS.save)} Saving...` : tr("Save Whitelist")}
           </button>
         </div>
-        ${this.whatsAppWhitelistSaved ? html`<div class="success">${msi(ICONS.check)} Whitelist saved</div>` : ''}
+        ${this.whatsAppWhitelistSaved ? html`<div class="success">${msi(ICONS.check)} ${tr("Whitelist saved")}</div>` : ''}
         <div class="hint">
-          Numbers with international prefix without + (es: <code>393312345678</code> per +39 331 234 5678).<br/>
-          The numbers not in the list are silently ignored.
+          ${tr("Numbers with international prefix without + (es:")} <code>393312345678</code> ${tr("per +39 331 234 5678).")}<br/>
+          ${tr("The numbers not in the list are silently ignored.")}
         </div>
       </div>
     `;

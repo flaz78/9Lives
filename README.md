@@ -21,6 +21,12 @@ Create **Lives (agents)**, give them **Skills (tools)**, and orchestrate them wi
 
 ---
 
+## What's new in V2.3
+
+Choose English, Italian, Spanish, German, French or Simplified Chinese in **Settings → Interface language**. The first visit follows the browser language, with English as fallback. Changes apply immediately and are saved in this browser. Agent prompts, conversations and job instructions stay unchanged.
+
+Telegram, web chat and scheduled jobs can use the [isolated document reader](docs/document-reader.md) for attachments. Follow the setup guide to enable the service on existing installations.
+
 ## What's new in V2.2
 
 [Scheduled email reports](docs/scheduled-reports.md) support three opt-in presets for Italian news, weather in Manta (Italy) and daily workout plans. The workout preset saves and attaches a Markdown file. Each authorized job sends only to its configured Gmail account.

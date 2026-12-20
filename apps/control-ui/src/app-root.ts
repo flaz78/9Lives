@@ -1,7 +1,8 @@
+import { tr, LocalizedElement } from './i18n.js';
 import './views/dashboard-view.js';
 import './views/observatory-view.js';
 // Copyright (c) 2026 Flavio Cerato
-import { LitElement, html, css } from 'lit';
+import { html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { iconStyles, iconChat, iconBolt, iconGroup, iconBuild, iconHub, iconSettings } from './icons.js';
 import { WsClient } from './wsClient.js';
@@ -15,7 +16,7 @@ import './views/settings-view.js';
 const TOKEN_KEY = '9lives_token';
 
 @customElement('app-root')
-export class AppRoot extends LitElement {
+export class AppRoot extends LocalizedElement {
   @state() private currentView = 'home';
   @state() private menu=false;
   @state() private theme=localStorage.getItem('9lives-theme')||'dark';
@@ -52,9 +53,9 @@ export class AppRoot extends LitElement {
   private async decide(nonce:string,scope:string,approve:boolean) {
     try {
       const result = await this.ws.request('approval.decide',{nonce,scope,approve});
-      this.decisionError = result.accepted ? '' : 'Request expired or unavailable';
+      this.decisionError = result.accepted ? '' : tr("Request expired or unavailable");
       this.approvals = this.approvals.filter(item=>item.nonce!==nonce);
-    } catch { this.decisionError = 'Unable to confirm. Check connection.'; }
+    } catch { this.decisionError = tr("Unable to confirm. Check connection."); }
   }
 
   static styles = [iconStyles, css`
@@ -177,7 +178,7 @@ export class AppRoot extends LitElement {
   async doConnect(token: string) {
     const sanitizedToken = token.trim();
     if (!sanitizedToken) {
-      this.connError = 'Empty token.';
+      this.connError = tr("Empty token.");
       return;
     }
 
@@ -196,11 +197,11 @@ export class AppRoot extends LitElement {
       const client=this.ws;
       client.on('connection.closed',()=>{
         if(this.ws!==client)return;
-        this.connected=false;this.approvals=[];this.connError='Disconnected. Reconnect to check run status.';
+        this.connected=false;this.approvals=[];this.connError=tr("Disconnected. Reconnect to check run status.");
       });
       this.connected = true;
     } catch (e: any) {
-      const msg = typeof e === 'string' ? e : 'Connection failed. Check token/network.';
+      const msg = typeof e === 'string' ? e : tr("Connection failed. Check token/network.");
       this.connError = `${msg} (WS: ${wsUrl})`;
       this.connected = false;
     } finally {
@@ -219,9 +220,9 @@ export class AppRoot extends LitElement {
         <div class="login-card">
           <img src="logo.png" alt="9Lives Logo" style="height: 64px; margin: 0 auto; display: block;" />
           <div class="login-title">9<span>Lives</span>.ai</div>
-          <div class="login-sub">Enter the gateway access token</div>
+          <div class="login-sub">${tr("Enter the gateway access token")}</div>
           <div class="input-group">
-            <label>Gateway Token</label>
+            <label>${tr("Gateway Token")}</label>
             <input
               type="password"
               placeholder="change_me"
@@ -232,7 +233,7 @@ export class AppRoot extends LitElement {
           </div>
           ${this.connError ? html`<div class="err">${this.connError}</div>` : ''}
           <button class="btn-connect" @click=${() => this.doConnect(this.tokenInput)} ?disabled=${this.connecting}>
-            ${this.connecting ? 'Connecting...' : 'Connect'}
+            ${this.connecting ? tr("Connecting...") : tr("Connect")}
           </button>
         </div>
       </div>
@@ -241,24 +242,24 @@ export class AppRoot extends LitElement {
 
   renderShell() {
     const tabs = [
-      {id:'home',label:'Home',icon:()=>html`<span aria-hidden="true">⌂</span>`},
-      { id: 'chat',       label: 'Chat',       icon: iconChat },
+      {id:'home',label:tr("Home"),icon:()=>html`<span aria-hidden="true">⌂</span>`},
+      { id: 'chat',       label: tr("Chat"),       icon: iconChat },
       { id: 'lives',      label: 'Lives',      icon: iconBolt },
-      { id: 'crews',      label: 'Crews',      icon: iconGroup },
-      { id: 'skills',     label: 'Skills',     icon: iconBuild },
-      { id: 'connectors', label: 'Connectors', icon: iconHub },
-      { id: 'observatory',label: 'Observatory',icon: iconBolt },
-      {id:'calendar',label:'Job calendar',icon:()=>html`▦`},
-      {id:'memory',label:'Memory',icon:()=>html`◎`},
-      {id:'approvals',label:'Approvals '+(this.approvals.length||''),icon:()=>html`◇`},
-      {id:'monitor',label:'System',icon:()=>html`◴`},
-      { id: 'settings',   label: 'Settings',   icon: iconSettings },
+      { id: 'crews',      label: tr("Crews"),      icon: iconGroup },
+      { id: 'skills',     label: tr("Skills"),     icon: iconBuild },
+      { id: 'connectors', label: tr("Connectors"), icon: iconHub },
+      { id: 'observatory',label: tr("Observatory"),icon: iconBolt },
+      {id:'calendar',label:tr("Job calendar"),icon:()=>html`▦`},
+      {id:'memory',label:tr("Memory"),icon:()=>html`◎`},
+      {id:'approvals',label:tr("Approvals") + " "+(this.approvals.length||''),icon:()=>html`◇`},
+      {id:'monitor',label:tr("System"),icon:()=>html`◴`},
+      { id: 'settings',   label: tr("Settings"),   icon: iconSettings },
     ];
     return html`
-      <div class="mobile"><button aria-expanded=${this.menu} @click=${()=>{this.menu=!this.menu;if(this.menu)void this.updateComplete.then(()=>this.shadowRoot?.querySelector<HTMLButtonElement>('.close')?.focus());}}>☰ Menu</button><b>9Lives</b><i class="conn-dot"></i></div>
-      ${this.menu?html`<button class="veil" aria-label="Dismiss" @click=${()=>this.menu=false}></button>`:''}
+      <div class="mobile"><button aria-expanded=${this.menu} @click=${()=>{this.menu=!this.menu;if(this.menu)void this.updateComplete.then(()=>this.shadowRoot?.querySelector<HTMLButtonElement>('.close')?.focus());}}>☰ ${tr("Menu")}</button><b>9Lives</b><i class="conn-dot"></i></div>
+      ${this.menu?html`<button class="veil" aria-label="${tr("Dismiss")}" @click=${()=>this.menu=false}></button>`:''}
       <nav class=${this.menu?'open':''} @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape'){this.menu=false;this.shadowRoot?.querySelector<HTMLButtonElement>(".mobile button")?.focus();}}}>
-        <button class="close" @click=${()=>this.menu=false}>× Close</button>
+        <button class="close" @click=${()=>this.menu=false}>${tr("× Close")}</button>
         <span class="logo"><img src="logo.png" alt="Logo"/>9Lives</span>
         ${tabs.map(t => html`
           <button class="${this.currentView === t.id ? 'active' : ''}" aria-current=${this.currentView===t.id?'page':'false'} @click=${() => this.navigate(t.id)}>
@@ -266,17 +267,17 @@ export class AppRoot extends LitElement {
           </button>
         `)}
         <div class="spacer"></div>
-        <button aria-pressed=${this.compact} @click=${()=>{this.compact=!this.compact;localStorage.setItem('9lives-compact',this.compact?'1':'0');this.sync();}}>${this.compact?'Expand':'Compact'}</button>
-        <select aria-label="Theme" @change=${(e:Event)=>{this.theme=(e.target as HTMLSelectElement).value;localStorage.setItem('9lives-theme',this.theme);this.sync();}}>
+        <button aria-pressed=${this.compact} @click=${()=>{this.compact=!this.compact;localStorage.setItem('9lives-compact',this.compact?'1':'0');this.sync();}}>${this.compact?tr("Expand"):tr("Compact")}</button>
+        <select aria-label="${tr("Theme")}" @change=${(e:Event)=>{this.theme=(e.target as HTMLSelectElement).value;localStorage.setItem('9lives-theme',this.theme);this.sync();}}>
           ${['dark','light','system'].map(t=>html`<option value=${t} ?selected=${this.theme===t}>${t}</option>`)}
         </select>
-        <footer><i class="conn-dot"></i>Gateway connected</footer>
+        <footer><i class="conn-dot"></i>${tr("Gateway connected")}</footer>
       </nav>
       ${this.approvals.map(a=>html`
-        <section role="group" aria-label="Tool approval">
-          <strong>Allow ${a.tool} once?</strong> Request ${a.fingerprint}
-          <button @click=${()=>this.decide(a.nonce,a.scope,false)}>Deny</button>
-          <button @click=${()=>this.decide(a.nonce,a.scope,true)}>Approve</button>
+        <section role="group" aria-label="${tr("Tool approval")}">
+          <strong>${tr("Allow")} ${a.tool} ${tr("once?")}</strong> ${tr("Request")} ${a.fingerprint}
+          <button @click=${()=>this.decide(a.nonce,a.scope,false)}>${tr("Deny")}</button>
+          <button @click=${()=>this.decide(a.nonce,a.scope,true)}>${tr("Approve")}</button>
         </section>`)}
       <span role="alert">${this.decisionError}</span>
       <main tabindex="-1" @navigate=${(e:CustomEvent)=>this.navigate(e.detail.view,e.detail.id)}>${this.renderView()}</main>
@@ -286,7 +287,7 @@ export class AppRoot extends LitElement {
   renderView() {
       switch (this.currentView) {
         case 'observatory': return html`<observatory-view .ws=${this.ws}></observatory-view>`;
-        case 'approvals': return html`<h1>Approval center</h1><p>${this.approvals.length} pending on this connection · Requests expire after two minutes.</p><p>Use the banners above to allow once or deny. Review past decisions in Observatory.</p>`;
+        case 'approvals': return html`<h1>${tr("Approval center")}</h1><p>${this.approvals.length} ${tr("pending on this connection · Requests expire after two minutes.")}</p><p>${tr("Use the banners above to allow once or deny. Review past decisions in Observatory.")}</p>`;
         case 'home': case 'monitor': case 'memory': case 'calendar':
           return html`<dashboard-view .page=${this.currentView} .ws=${this.ws}></dashboard-view>`;
         case 'chat': return html`<chat-view .initialLive=${this.live}       .ws=${this.ws}></chat-view>`;

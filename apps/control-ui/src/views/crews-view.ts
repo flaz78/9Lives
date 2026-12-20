@@ -1,8 +1,9 @@
+import { tr, LocalizedElement, locale } from '../i18n.js';
 import {surface,modalFocus} from '../surface.js';
 import {cat,type Look} from '../cats.js';
 import { newUuid } from '../newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
-﻿import { LitElement, html, css } from 'lit';
+﻿import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { iconStyles, iconEdit, iconDelete, iconPlayArrow } from '../icons.js';
 import { type ModelListResponse, type ModelOption, withSelectedModel } from '../lib/llm-models.js';
@@ -40,7 +41,7 @@ interface JobDraft {
 }
 
 @customElement('crews-view')
-export class CrewsView extends LitElement {
+export class CrewsView extends LocalizedElement {
   @property({ type: Object }) ws: any;
   @state() private crews: Crew[] = [];
   @state() private lives: LiveOption[] = [];
@@ -149,7 +150,7 @@ export class CrewsView extends LitElement {
     try {
       this.crews = await this.ws.request('crew.list');
     } catch (e) {
-      console.error('Failed to load crews', e);
+      console.error(tr("Failed to load crews"), e);
       this.crews = [];
     } finally {
       this.loading = false;
@@ -162,7 +163,7 @@ export class CrewsView extends LitElement {
       const lives = await this.ws.request('live.list');
       this.lives = lives.map((live: any) => ({ id: live.id, name: live.name }));
     } catch (e) {
-      console.error('Failed to load lives', e);
+      console.error(tr("Failed to load lives"), e);
       this.lives = [];
     }
   }
@@ -188,7 +189,7 @@ export class CrewsView extends LitElement {
         crew.model_name = response.defaultModel;
       }
     } catch (e) {
-      console.error('Failed to load crew model options', e);
+      console.error(tr("Failed to load crew model options"), e);
       this.modelOptions = withSelectedModel([], this.editingCrew?.model_name);
     } finally {
       this.modelOptionsLoading = false;
@@ -341,7 +342,7 @@ export class CrewsView extends LitElement {
   async createJob() {
     if (!this.editingCrew?.id) return;
     if (!this.newJob.cronExpr || !this.newJob.prompt) {
-      alert('Cron and Prompt are required');
+      alert(tr("Cron and Prompt are required"));
       return;
     }
 
@@ -381,7 +382,7 @@ export class CrewsView extends LitElement {
       }
       await this.loadJobs(this.editingCrew.id);
     } catch {
-      alert('Error removing job');
+      alert(tr("Error removing job"));
     }
   }
 
@@ -401,7 +402,7 @@ export class CrewsView extends LitElement {
       await this.ws.request('crew.delete', { id });
       await this.loadCrews();
     } catch {
-      alert('Error deleting crew');
+      alert(tr("Error deleting crew"));
     }
   }
 
@@ -433,7 +434,7 @@ export class CrewsView extends LitElement {
     try {
       const result = await this.ws.request('crew.history', { id: crewId, sessionKey: this.runSessionKey, limit: 20 });
       const items = Array.isArray(result?.items) ? result.items : [];
-      this.runResponse = items.map((item: any) => `${item.role === 'assistant' ? 'Crew' : 'User'}: ${item.content}`).join('\n\n');
+      this.runResponse = items.map((item: any) => `${item.role === 'assistant' ? tr("Crew") : tr("User")}: ${item.content}`).join('\n\n');
     } catch {
       this.runResponse = '';
     }
@@ -451,24 +452,24 @@ export class CrewsView extends LitElement {
   }
 
   render() {
-    if (this.loading) return html`<div>Loading crews...</div>`;
+    if (this.loading) return html`<div>${tr("Loading crews...")}</div>`;
 
     return html`
       <header>
-        <h2>Crews</h2>
-        <button class="btn-primary" @click=${this.openCreate}>+ New Crew</button>
+        <h2>${tr("Crews")}</h2>
+        <button class="btn-primary" @click=${this.openCreate}>+ ${tr("New Crew")}</button>
       </header>
 
       <div class="grid">
         ${this.crews.map((crew) => html`
           <div class="card">
-            <div class="card-title">${crew.name} ${crew.routing_default ? html`<span class="badge">DEFAULT</span>` : ''}</div>
-            <div class="card-meta">${crew.id} Â· ${crew.member_live_ids?.length || 0} members</div>
-            <div class="card-desc">${crew.description || crew.system_prompt || 'No description set.'}</div>
+            <div class="card-title">${crew.name} ${crew.routing_default ? html`<span class="badge">${tr("DEFAULT")}</span>` : ''}</div>
+            <div class="card-meta">${crew.id} Â· ${crew.member_live_ids?.length || 0} ${tr("members")}</div>
+            <div class="card-desc">${crew.description || crew.system_prompt || tr("No description set.")}</div>
             <div class="card-footer">
-              <button class="btn-icon" title="Edit" @click=${() => this.openEdit(crew)}>${iconEdit()}</button>
-              <button class="btn-icon" title="Run" @click=${() => this.openRunModal(crew.id)}>${iconPlayArrow()}</button>
-              <button class="btn-icon" title="Delete" @click=${() => this.deleteCrew(crew.id)}>${iconDelete()}</button>
+              <button class="btn-icon" title="${tr("Edit")}" @click=${() => this.openEdit(crew)}>${iconEdit()}</button>
+              <button class="btn-icon" title="${tr("Run")}" @click=${() => this.openRunModal(crew.id)}>${iconPlayArrow()}</button>
+              <button class="btn-icon" title="${tr("Delete")}" @click=${() => this.deleteCrew(crew.id)}>${iconDelete()}</button>
             </div>
           </div>
         `)}
@@ -487,10 +488,10 @@ export class CrewsView extends LitElement {
     return html`
       <div class="modal-overlay">
         <div class="modal">
-          <div class="modal-title">${this.showCreateModal ? 'Create New Crew' : `Edit ${crew.name}`}</div>
+          <div class="modal-title">${this.showCreateModal ? tr("Create New Crew") : `Edit ${crew.name}`}</div>
 
           <div class="form-group">
-            <label>Crew ID</label>
+            <label>${tr("Crew ID")}</label>
             <input
               type="text"
               .value=${crew.id || ''}
@@ -500,7 +501,7 @@ export class CrewsView extends LitElement {
           </div>
 
           <div class="form-group">
-            <label>Display Name</label>
+            <label>${tr("Display Name")}</label>
             <input
               type="text"
               .value=${crew.name || ''}
@@ -509,7 +510,7 @@ export class CrewsView extends LitElement {
           </div>
 
           <div class="form-group">
-            <label>Description</label>
+            <label>${tr("Description")}</label>
             <textarea
               .value=${crew.description || ''}
               @input=${(e: any) => crew.description = e.target.value}
@@ -517,7 +518,7 @@ export class CrewsView extends LitElement {
           </div>
 
           <div class="form-group">
-            <label>Crew Instructions (optional)</label>
+            <label>${tr("Crew Instructions (optional)")}</label>
             <textarea
               .value=${crew.system_prompt || ''}
               @input=${(e: any) => crew.system_prompt = e.target.value}
@@ -525,37 +526,37 @@ export class CrewsView extends LitElement {
           </div>
 
           <div class="form-group">
-            <label>Orchestration Mode</label>
+            <label>${tr("Orchestration Mode")}</label>
             <select @change=${(e: any) => { crew.orchestration_mode = e.target.value; this.requestUpdate(); }}>
-              <option value="router_only" ?selected=${(crew.orchestration_mode || 'router_only') === 'router_only'}>Router + Fallback</option>
-              <option value="adaptive" ?selected=${crew.orchestration_mode === 'adaptive'}>Adaptive · text only (opt-in)</option>
-              <option value="pipeline" ?selected=${crew.orchestration_mode === 'pipeline'}>Ordered Pipeline</option>
-              <option value="supervisor_llm" ?selected=${crew.orchestration_mode === 'supervisor_llm'}>LLM Supervisor</option>
+              <option value="router_only" ?selected=${(crew.orchestration_mode || 'router_only') === 'router_only'}>${tr("Router + Fallback")}</option>
+              <option value="adaptive" ?selected=${crew.orchestration_mode === 'adaptive'}>${tr("Adaptive · text only (opt-in)")}</option>
+              <option value="pipeline" ?selected=${crew.orchestration_mode === 'pipeline'}>${tr("Ordered Pipeline")}</option>
+              <option value="supervisor_llm" ?selected=${crew.orchestration_mode === 'supervisor_llm'}>${tr("LLM Supervisor")}</option>
             </select>
           </div>
 
           ${crew.orchestration_mode === 'supervisor_llm' ? html`
             <div class="form-group">
-              <label>Crew AI Connection</label>
+              <label>${tr("Crew AI Connection")}</label>
               <select @change=${async (e: any) => { crew.llm_config_id = e.target.value; await this.loadModelOptions(crew.llm_config_id || '', false); }}>
-                <option value="" ?selected=${!crew.llm_config_id}>Default (OpenAI Cloud)</option>
+                <option value="" ?selected=${!crew.llm_config_id}>${tr("Default (OpenAI Cloud)")}</option>
                 ${this.llmConfigs.map(c => html`<option value=${c.id} ?selected=${crew.llm_config_id === c.id}>${c.name} (${c.provider})</option>`)}
               </select>
             </div>
 
             <div class="form-group">
-              <label>Crew LLM Model</label>
+              <label>${tr("Crew LLM Model")}</label>
               <select ?disabled=${this.modelOptionsLoading} @change=${(e: any) => { crew.model_name = e.target.value; this.requestUpdate(); }}>
                 ${this.modelOptions.map(option => html`<option value=${option.id} ?selected=${crew.model_name === option.id}>${option.label}</option>`)}
               </select>
               <div style="font-size: 0.75rem; color: #8b9bb5;">
-                ${this.modelOptionsLoading ? 'Loading models...' : 'Models loaded from selected provider'}
+                ${this.modelOptionsLoading ? tr("Loading models...") : tr("Models loaded from selected provider")}
               </div>
             </div>
           ` : ''}
 
           <div class="form-group">
-            <label>Connected Channels</label>
+            <label>${tr("Connected Channels")}</label>
             <div class="toggle-list">
               ${this.telegramBots.map((bot) => {
                 const channelId = `telegram:${bot.id}`;
@@ -574,12 +575,12 @@ export class CrewsView extends LitElement {
               >
                 WhatsApp
               </div>
-              ${this.telegramBots.length === 0 ? html`<span class="empty">No Telegram bots configured</span>` : ''}
+              ${this.telegramBots.length === 0 ? html`<span class="empty">${tr("No Telegram bots configured")}</span>` : ''}
             </div>
           </div>
 
           <div class="form-group">
-            <label>Crew Members</label>
+            <label>${tr("Crew Members")}</label>
             <div class="toggle-list">
               ${this.lives.map((live) => html`
                 <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
@@ -589,22 +590,22 @@ export class CrewsView extends LitElement {
                   ${live.name} (${live.id})
                 </div>
               `)}
-              ${this.lives.length === 0 ? html`<span class="empty">No lives available</span>` : ''}
+              ${this.lives.length === 0 ? html`<span class="empty">${tr("No lives available")}</span>` : ''}
             </div>
           </div>
 
           ${selectedMembers.length > 0 ? html`
             <div class="form-group">
-              <label>Member order ${crew.orchestration_mode === 'pipeline' ? '(used in pipeline)' : '(manual priority)'}</label>
+              <label>${tr("Member order")} ${crew.orchestration_mode === 'pipeline' ? tr("(used in pipeline)") : tr("(manual priority)")}</label>
               <div style="display: flex; flex-direction: column; gap: 0.4rem;">
                 ${crew.orchestration_mode==='adaptive'?html`<div style="text-align:center;border:1px solid #67619a;border-radius:12px;padding:12px">
-                <strong>Adaptive dependencies</strong>
+                <strong>${tr("Adaptive dependencies")}</strong>
                 <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px">
                 ${selectedMembers.slice(0,-1).map(id=>html`<div>${cat(id,this.looks.get(id),42)} ${id}<br>↓</div>`)}
                 </div>
-                <div>Final review · ${selectedMembers.at(-1)}</div>
-                <small>${selectedMembers.length>6?'Maximum 6 members':'All drafts feed the last member. Up to two drafts run together.'}</small></div>`:''}
-                <small>${crew.orchestration_mode==='pipeline'?'Pipeline order':'Roster order · routing depends on mode'} · Drag nodes or use Up / Down</small>
+                <div>${tr("Final review ·")} ${selectedMembers.at(-1)}</div>
+                <small>${selectedMembers.length>6?tr("Maximum 6 members"):tr("All drafts feed the last member. Up to two drafts run together.")}</small></div>`:''}
+                <small>${crew.orchestration_mode==='pipeline'?tr("Pipeline order"):tr("Roster order · routing depends on mode")} · ${tr("Drag nodes or use Up / Down")}</small>
                 ${selectedMembers.map((memberId, index) => {
                   const member = this.lives.find((live) => live.id === memberId);
                   return html`
@@ -614,8 +615,8 @@ export class CrewsView extends LitElement {
                       style="background:#202641;border:1px solid #6866ac;border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;cursor:grab">
                       <span style="color: #ddd;">${cat(memberId,this.looks.get(memberId),42)} ${index + 1}. ${member?.name || memberId} (${memberId})</span>
                       <span style="display: flex; gap: 0.35rem;">
-                        <button class="btn-secondary" style="padding: 0.25rem 0.55rem;" @click=${() => this.moveMember(memberId, -1)} ?disabled=${index === 0}>Up</button>
-                        <button class="btn-secondary" style="padding: 0.25rem 0.55rem;" @click=${() => this.moveMember(memberId, 1)} ?disabled=${index === selectedMembers.length - 1}>Down</button>
+                        <button class="btn-secondary" style="padding: 0.25rem 0.55rem;" @click=${() => this.moveMember(memberId, -1)} ?disabled=${index === 0}>${tr("Up")}</button>
+                        <button class="btn-secondary" style="padding: 0.25rem 0.55rem;" @click=${() => this.moveMember(memberId, 1)} ?disabled=${index === selectedMembers.length - 1}>${tr("Down")}</button>
                       </span>
                     </div>
                   `;
@@ -627,29 +628,29 @@ export class CrewsView extends LitElement {
           <div class="form-group">
             <label>
               <input type="checkbox" .checked=${!!crew.routing_default} @change=${(e: any) => crew.routing_default = e.target.checked} />
-              Default crew for orphan channels
+              ${tr("Default crew for orphan channels")}
             </label>
           </div>
 
           ${!this.showCreateModal ? html`
             <hr style="border: none; border-top: 1px solid #333; margin: 1rem 0;" />
-            <h3 style="margin: 0; color: #fff; font-size: 1.1rem;">Crew Cron Jobs</h3>
+            <h3 style="margin: 0; color: #fff; font-size: 1.1rem;">${tr("Crew Cron Jobs")}</h3>
             <div class="form-group" style="background: #111; padding: 1rem; border-radius: 8px; border: 1px solid #333;">
-              <div style="font-size: 0.8rem; color: #94a3b8;">${this.editingJobId ? `Edit job: ${this.editingJobId}` : 'New job'}</div>
+              <div style="font-size: 0.8rem; color: #94a3b8;">${this.editingJobId ? `Edit job: ${this.editingJobId}` : tr("New job")}</div>
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-                <input type="text" placeholder="Job Name" .value=${this.newJob.name} @input=${(e: any) => this.newJob.name = e.target.value} />
-                <input type="text" placeholder="Cron Expr (e.g.: 0 9 * * *)" .value=${this.newJob.cronExpr} @input=${(e: any) => this.newJob.cronExpr = e.target.value} />
+                <input type="text" placeholder="${tr("Job Name")}" .value=${this.newJob.name} @input=${(e: any) => this.newJob.name = e.target.value} />
+                <input type="text" placeholder="${tr("Cron Expr (e.g.: 0 9 * * *)")}" .value=${this.newJob.cronExpr} @input=${(e: any) => this.newJob.cronExpr = e.target.value} />
               </div>
-              <textarea placeholder="Prompt to execute" .value=${this.newJob.prompt} @input=${(e: any) => this.newJob.prompt = e.target.value} style="min-height: 60px;"></textarea>
+              <textarea placeholder="${tr("Prompt to execute")}" .value=${this.newJob.prompt} @input=${(e: any) => this.newJob.prompt = e.target.value} style="min-height: 60px;"></textarea>
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center;">
-                <label>From:</label>
+                <label>${tr("From:")}</label>
                 <input type="date" .value=${this.newJob.startDate} @input=${(e: any) => this.newJob.startDate = e.target.value} />
-                <label>To:</label>
+                <label>${tr("To:")}</label>
                 <input type="date" .value=${this.newJob.endDate} @input=${(e: any) => this.newJob.endDate = e.target.value} />
               </div>
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-                <button class="btn-primary" style="width: fit-content;" @click=${this.createJob}>${this.editingJobId ? 'Save Job' : '+ Add Job'}</button>
-                ${this.editingJobId ? html`<button class="btn-secondary" style="padding: 0.5rem 0.8rem;" @click=${this.resetJobForm}>Cancel Edit</button>` : ''}
+                <button class="btn-primary" style="width: fit-content;" @click=${this.createJob}>${this.editingJobId ? tr("Save Job") : tr("+ Add Job")}</button>
+                ${this.editingJobId ? html`<button class="btn-secondary" style="padding: 0.5rem 0.8rem;" @click=${this.resetJobForm}>${tr("Cancel Edit")}</button>` : ''}
               </div>
             </div>
 
@@ -657,27 +658,27 @@ export class CrewsView extends LitElement {
               ${this.jobs.map(j => html`
                 <div style="background: #222; padding: 0.5rem 1rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
                   <div>
-                    <strong style="color: #fff;">${j.name || 'Unnamed'}</strong> <span style="color: #aaa; font-size: 0.85rem;">[${j.cron_expr}]</span>
+                    <strong style="color: #fff;">${j.name || tr("Unnamed")}</strong> <span style="color: #aaa; font-size: 0.85rem;">[${j.cron_expr}]</span>
                     <span style="margin-left: 0.5rem; font-size: 0.75rem; color: ${j.enabled ? '#34d399' : '#f87171'};">
-                      ${j.enabled ? 'ACTIVE' : 'DISABLED'}
+                      ${j.enabled ? tr("ACTIVE") : tr("DISABLED")}
                     </span>
                     <div style="font-size: 0.8rem; color: #888; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 320px;">
                       ${j.prompt}
                     </div>
                     ${j.start_date || j.end_date ? html`
                       <div style="font-size: 0.75rem; color: #6366f1;">
-                        ${j.start_date ? 'From: ' + new Date(j.start_date).toLocaleDateString() : ''}
-                        ${j.end_date ? ' To: ' + new Date(j.end_date).toLocaleDateString() : ''}
+                        ${j.start_date ? tr("From:") + " " + new Date(j.start_date).toLocaleDateString(locale()) : ''}
+                        ${j.end_date ? " " + tr("To:") + " " + new Date(j.end_date).toLocaleDateString(locale()) : ''}
                       </div>
                     ` : ''}
                   </div>
                   <div style="display: flex; gap: 0.4rem;">
                     <label style="display:flex; align-items:center; gap:0.3rem; color:#ccc; font-size:0.8rem;">
                       <input type="checkbox" .checked=${!!j.enabled} @change=${(e: any) => this.setJobEnabled(j.id, e.target.checked)} />
-                      On
+                      ${tr("On")}
                     </label>
-                    <button class="btn-secondary" style="padding: 0.3rem 0.6rem;" @click=${() => this.startEditJob(j)}>Edit</button>
-                    <button class="btn-secondary" style="color: #f87171; border-color: #4d0a0a; padding: 0.3rem 0.6rem;" @click=${() => this.deleteJob(j.id)}>Remove</button>
+                    <button class="btn-secondary" style="padding: 0.3rem 0.6rem;" @click=${() => this.startEditJob(j)}>${tr("Edit")}</button>
+                    <button class="btn-secondary" style="color: #f87171; border-color: #4d0a0a; padding: 0.3rem 0.6rem;" @click=${() => this.deleteJob(j.id)}>${tr("Remove")}</button>
                   </div>
                 </div>
               `)}
@@ -685,8 +686,8 @@ export class CrewsView extends LitElement {
           ` : ''}
 
           <div class="modal-actions">
-            <button class="btn-secondary" @click=${this.closeModal}>Cancel</button>
-            <button class="btn-primary" @click=${this.saveCrew}>${this.showCreateModal ? 'Create Crew' : 'Save Changes'}</button>
+            <button class="btn-secondary" @click=${this.closeModal}>${tr("Cancel")}</button>
+            <button class="btn-primary" @click=${this.saveCrew}>${this.showCreateModal ? tr("Create Crew") : tr("Save Changes")}</button>
           </div>
         </div>
       </div>
@@ -697,18 +698,18 @@ export class CrewsView extends LitElement {
     return html`
       <div class="modal-overlay">
         <div class="modal">
-          <div class="modal-title">Test Crew: ${this.runningCrew}</div>
+          <div class="modal-title">${tr("Test Crew:")} ${this.runningCrew}</div>
           <div class="form-group">
-            <label>Input Message</label>
+            <label>${tr("Input Message")}</label>
             <input type="text" .value=${this.runPrompt} @input=${(e: any) => this.runPrompt = e.target.value} />
           </div>
           <div style="display: flex; gap: 0.5rem;">
-            <button class="btn-primary" @click=${() => this.triggerCrew(this.runningCrew!)}>Run</button>
-            <button class="btn-secondary" @click=${this.clearCrewMemory}>Clear Memory</button>
+            <button class="btn-primary" @click=${() => this.triggerCrew(this.runningCrew!)}>${tr("Run")}</button>
+            <button class="btn-secondary" @click=${this.clearCrewMemory}>${tr("Clear Memory")}</button>
           </div>
-          <div class="run-box">${this.runResponse || 'Waiting for response...'}</div>
+          <div class="run-box">${this.runResponse || tr("Waiting for response...")}</div>
           <div class="modal-actions">
-            <button class="btn-secondary" @click=${this.closeModal}>Close</button>
+            <button class="btn-secondary" @click=${this.closeModal}>${tr("Close")}</button>
           </div>
         </div>
       </div>

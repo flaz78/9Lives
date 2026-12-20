@@ -1,8 +1,9 @@
+import { tr } from './i18n.js';
 import {html,svg} from 'lit';
 
-export const names=['Assistant','Researcher','Developer','Analyst','Creative','Guardian'];
+export const names=()=>[tr("Assistant"),tr("Researcher"),tr("Developer"),tr("Analyst"),tr("Creative"),tr("Guardian")];
 const colors=['#af8cff','#54bbee','#53768c','#ffb24c','#fb807b','#6fc6a0'];
-export const accessories=['Star','Lens','Headset','Diamond','Pen','Shield'];
+export const accessories=()=>[tr("Star"),tr("Lens"),tr("Headset"),tr("Diamond"),tr("Pen"),tr("Shield")];
 export type Look={preset:number,palette:number,accessory:number};
 export function fallback(id:string):Look{
  const preset=Array.from(id).reduce((a,c)=>(a*31+c.charCodeAt(0))%6,0);
@@ -20,7 +21,7 @@ export function cat(id:string,look=fallback(id),size=56,status=''){
  svg`<path d="M70 34l9-27 9 9Z" fill="#ffefc8" stroke="#963a61" stroke-width="2"/><circle cx="79" cy="20" r="2" fill="#592561"/>`,
  svg`<path d="M51 67l13 5q0 14-13 18-13-4-13-18Z" fill="#20585b" stroke="#fff6bb" stroke-width="2"/><path d="M45 77l5 4 7-8" fill="none" stroke="white" stroke-width="3"/>`
  ];
- return html`<svg width=${size} height=${size} viewBox="0 0 100 100" role="img" aria-label=${names[preset]+' cat'} style="vertical-align:middle;flex:none">
+ return html`<svg width=${size} height=${size} viewBox="0 0 100 100" role="img" aria-label=${names()[preset]} style="vertical-align:middle;flex:none">
  <defs><radialGradient id=${g} cx=".38" cy=".27" r=".78"><stop stop-color="#fff" stop-opacity=".64"/><stop offset=".54" stop-color=${colors[palette]}/><stop offset="1" stop-color="#251d51" stop-opacity=".49"/></radialGradient></defs>
  <ellipse cx="50" cy="91" rx="38" ry="6" fill="#020421" opacity=".22"/>
  <g fill=${colors[palette]}><path d="M67 83Q99 85 91 66" stroke=${colors[palette]} stroke-width="9" stroke-linecap="round" fill="none"/>
@@ -30,6 +31,6 @@ export function cat(id:string,look=fallback(id),size=56,status=''){
  ${[33,67].map(x=>svg`<ellipse cx=${x} cy="45" rx="5" ry=${6+preset%3} fill=${ink}/><circle cx=${x-1} cy="42" r="2" fill="white"/><ellipse cx=${x} cy="57" rx="7" ry="3" fill="#ff99ab" opacity=".72"/>`)}
  <path d="M47 50h6l-3 3Z M43 54q4 6 7 0 3 6 7 0" fill="none" stroke=${ink} stroke-width="2.4" stroke-linecap="round"/>
  <path d="M29 32l5-3" stroke="white" opacity=".7" stroke-width="4" stroke-linecap="round"/>
- <ellipse cx="24" cy=${status==='waiting approval'?50:72} rx="8" ry="10" stroke="white" stroke-opacity=".4"/><ellipse cx="76" cy="72" rx="8" ry="10" stroke="white" stroke-opacity=".4"/>
+ <ellipse cx="24" cy=${status==="waiting approval"?50:72} rx="8" ry="10" stroke="white" stroke-opacity=".4"/><ellipse cx="76" cy="72" rx="8" ry="10" stroke="white" stroke-opacity=".4"/>
  </g>${marks[accessory]}</svg>`;
 }

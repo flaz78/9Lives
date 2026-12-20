@@ -1,6 +1,7 @@
+import { tr, LocalizedElement, locale } from '../i18n.js';
 import {surface} from '../surface.js';
 import {cat,type Look} from '../cats.js';
-import {LitElement,html,css} from 'lit';
+import {html,css} from 'lit';
 import {customElement,state,property} from 'lit/decorators.js';
 import type {WsClient} from '../wsClient.js';
 
@@ -9,10 +10,10 @@ type Job={id:string,name:string,days:number[],enabled:boolean,invalid?:boolean,c
 type Run={pending:number,live_ref:string,state:string,ms:string};
 type Stats={cpu:number|null,temp:number|null,total:number,ram:number,disk:number|null,capacity:number|null};
 type Snapshot={lives:Live[],jobs:Job[],zone:string,now:string};
-const gib=(n:number|null)=>n===null?'Unavailable':(n/1073741824).toFixed(1)+' GiB';
+const gib=(n:number|null)=>n===null?tr("Unavailable"):(n/1073741824).toFixed(1)+' GiB';
 
 @customElement('dashboard-view')
-export class Dashboard extends LitElement {
+export class Dashboard extends LocalizedElement {
  @property({attribute:false}) ws!:WsClient;
  @property() page='';
  @state() private data?:Snapshot;
@@ -90,7 +91,7 @@ export class Dashboard extends LitElement {
        const rows=await this.ws.request('chat.history',{sessionKey,liveId:this.selected,limit:100});
        if(v===this.version)this.history=rows;
      }
-   }catch{if(v===this.version)this.error='Unavailable. Check your connection and private gateway token.';}
+   }catch{if(v===this.version)this.error=tr("Unavailable. Check your connection and private gateway token.");}
    finally{if(v===this.version)this.busy=false;}
  }
  private go(view:string,id=''){
@@ -100,45 +101,45 @@ export class Dashboard extends LitElement {
    const rows=this.runs.slice(0,36).reverse();
    const peak=Math.max(0,...rows.map(r=>Number(r.ms)));
    return html`<div class="grid metrics">
-     ${[['Lives',d.lives.length],['Active jobs',d.jobs.filter(j=>j.enabled).length],['Recent runs',this.runs.length],['Completed',this.runs.filter(r=>r.state==='completed').length]].map(([key,value])=>html`<article><small>${key}</small><b>${value}</b></article>`)}
+     ${[['Lives',d.lives.length],[tr("Active jobs"),d.jobs.filter(j=>j.enabled).length],[tr("Recent runs"),this.runs.length],[tr("Completed"),this.runs.filter(r=>r.state==='completed').length]].map(([key,value])=>html`<article><small>${key}</small><b>${value}</b></article>`)}
    </div>
-   <div class="panel"><div class="row"><div><h2>Run duration</h2><p>${this.runs.filter(r=>r.state==='running').length} running · ${this.runs.filter(r=>r.pending).length} awaiting approval · last ${rows.length} durations</p></div><button @click=${()=>this.go('observatory')}>Observatory ↗</button></div>
-   ${rows.length?html`<div class="bars">${rows.map(r=>html`<span data-state=${r.state} title=${r.state+' · '+r.ms+' ms'} style=${'height:'+Math.max(4,100*Number(r.ms)/Math.max(1,peak))+'%'}></span>`)}</div>
-   <div class="row"><small><span data-state="completed">● Completed</span>　<span data-state="failed">● Failed</span>　● Other</small><small>Peak ${peak} ms</small></div>`:html`<p>No runs recorded yet.</p>`}</div>
-   <div class="row"><h2>Your Lives</h2><button class="primary" @click=${()=>this.go('lives')}>Manage Lives ↗</button></div>
+   <div class="panel"><div class="row"><div><h2>${tr("Run duration")}</h2><p>${this.runs.filter(r=>r.state==='running').length} ${tr("running ·")} ${this.runs.filter(r=>r.pending).length} ${tr("awaiting approval · last")} ${rows.length} ${tr("durations")}</p></div><button @click=${()=>this.go('observatory')}>${tr("Observatory ↗")}</button></div>
+   ${rows.length?html`<div class="bars">${rows.map(r=>html`<span data-state=${r.state} title=${tr(r.state)+' · '+r.ms+' ms'} style=${'height:'+Math.max(4,100*Number(r.ms)/Math.max(1,peak))+'%'}></span>`)}</div>
+   <div class="row"><small><span data-state="completed">● ${tr("Completed")}</span>　<span data-state="failed">● ${tr("Failed")}</span>　● ${tr("Other")}</small><small>${tr("Peak")} ${peak} ms</small></div>`:html`<p>${tr("No runs recorded yet.")}</p>`}</div>
+   <div class="row"><h2>${tr("Your Lives")}</h2><button class="primary" @click=${()=>this.go('lives')}>${tr("Manage Lives ↗")}</button></div>
    <div class="grid">${d.lives.map(l=>{
      const recent=this.runs.find(r=>r.live_ref===l.ref && (r.pending||r.state==='running'||r.state==='queued'))??this.runs.find(r=>r.live_ref===l.ref);
-     const state=recent?.pending?'waiting approval':recent?.state;
+     const state=recent?.pending?"waiting approval":recent?.state;
      return html`<article class="card"><div class="row">${cat(l.id,this.looks.get(l.id),72,state)}<strong>${l.name}</strong></div>
-     <p>${l.model_provider} · ${l.model_name}</p><div class="row"><small data-state=${state||''}>${state?'Last · '+state:'No recent runs'}</small><button @click=${()=>this.go('chat',l.id)}>Chat →</button></div></article>`;
+     <p>${l.model_provider} · ${l.model_name}</p><div class="row"><small data-state=${state||''}>${state?tr("Last ·") + " "+tr(state):tr("No recent runs")}</small><button @click=${()=>this.go('chat',l.id)}>${tr("Chat →")}</button></div></article>`;
    })}</div>`;
  }
  private calendar(d:Snapshot){
-   const fmt=(at:number)=>new Date(at).toLocaleDateString('en-GB',{timeZone:d.zone,day:'numeric',month:'short'});
+   const fmt=(at:number)=>new Date(at).toLocaleDateString(locale(),{timeZone:d.zone,day:'numeric',month:'short'});
    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:d.zone}).formatToParts(new Date(d.now));
    const part=(type:string)=>Number(parts.find(p=>p.type===type)?.value);
    const date=new Date(Date.UTC(part('year'),part('month')-1,part('day')));
-   return html`<p>First scheduled time per day · ${d.zone} · select a date to filter</p>
+   return html`<p>${tr("First scheduled time per day ·")} ${d.zone} · ${tr("select a date to filter")}</p>
    <div class="week">${Array.from({length:14},(_,i)=>{
-      const day=new Date(+date+i*86400000).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
+      const day=new Date(+date+i*86400000).toLocaleDateString(locale(),{timeZone:'UTC',day:'numeric',month:'short'});
       return html`<button aria-pressed=${this.day===day} @click=${()=>this.day=this.day===day?'':day}><small>${day}</small><br>${d.jobs.filter(j=>j.days.some(t=>fmt(t)===day)).length}</button>`;
-   })}</div><div class="row"><h2>${this.day||'All jobs'}</h2><button @click=${()=>this.day=''}>All dates</button></div>
+   })}</div><div class="row"><h2>${this.day||tr("All jobs")}</h2><button @click=${()=>this.day=''}>${tr("All dates")}</button></div>
    ${d.jobs.filter(j=>!this.day||j.days.some(t=>fmt(t)===this.day)).map(j=>{
      const t=j.days.find(t=>!this.day||fmt(t)===this.day);
      return html`<div class="row item"><div><strong>${j.name||j.id}</strong><p>${d.lives.find(l=>l.id===j.live_id)?.name||j.crew_id} · ${j.cron_expr}</p></div>
-     <time>${!j.enabled?'Paused':j.invalid?'Invalid schedule':t?fmt(t)+' · '+new Date(t).toLocaleTimeString('en-GB',{timeZone:d.zone}):'No occurrence in 14 days'}</time></div>`;
+     <time>${!j.enabled?tr("Paused"):j.invalid?tr("Invalid schedule"):t?fmt(t)+' · '+new Date(t).toLocaleTimeString(locale(),{timeZone:d.zone}):tr("No occurrence in 14 days")}</time></div>`;
    })}`;
  }
  render(){
    const d=this.data,s=this.stats;
-   return html`<header><div><label>9LIVES / WORKSPACE</label><h1>${({home:'Overview',calendar:'Job calendar',memory:'Memory explorer',monitor:'System monitor'} as Record<string,string>)[this.page]}</h1></div>
-   <button @click=${()=>this.load()} ?disabled=${this.busy}>${this.busy?'Loading…':'↻ Refresh'}</button></header>
-   ${this.error?html`<p role="alert">${this.error}</p>`:this.page==='monitor'?s?html`<p>Gateway environment · system counters visible inside the container</p><div class="grid">
-   ${[['CPU',s.cpu===null?'Unavailable':s.cpu+'%',s.cpu],['Memory used',gib(s.ram)+' / '+gib(s.total),100*s.ram/s.total],['Thermal zone 0',s.temp===null?'Unavailable':s.temp+' °C',null],['Workspace free',gib(s.disk),s.capacity&&s.disk!==null?100*s.disk/s.capacity:null]].map(([name,value,n])=>html`<article><small>${name}</small><b>${value}</b>${typeof n==='number'?html`<meter aria-label=${name} max="100" value=${n}></meter>`:''}</article>`)}</div>`:'':!d?'':this.page==='home'?this.home(d):this.page==='calendar'?this.calendar(d):html`
-   <p>Current browser session · up to 100 messages · read only</p><div class="row panel">
-   <select aria-label="Choose Live" @change=${(e:Event)=>{this.selected=(e.target as HTMLSelectElement).value;this.filter='';void this.load();}}><option value="">Choose Live</option>${d.lives.map(l=>html`<option value=${l.id}>${l.name}</option>`)}</select>
-   <input type="search" placeholder="Search messages" .value=${this.filter} @input=${(e:Event)=>this.filter=(e.target as HTMLInputElement).value}></div>
-   ${this.selected&&!this.busy&&!this.history.length?'No messages in this session.':''}
-   ${this.history.filter(m=>m.content.toLowerCase().includes(this.filter.toLowerCase())).map(m=>html`<div class="item"><small>${m.role} · ${new Date(m.createdAt).toLocaleString()}</small><div>${m.content}</div></div>`)}`}`;
+   return html`<header><div><label>${tr("9LIVES / WORKSPACE")}</label><h1>${({home:tr("Overview"),calendar:tr("Job calendar"),memory:tr("Memory explorer"),monitor:tr("System monitor")} as Record<string,string>)[this.page]}</h1></div>
+   <button @click=${()=>this.load()} ?disabled=${this.busy}>${this.busy?tr("Loading…"):tr("↻ Refresh")}</button></header>
+   ${this.error?html`<p role="alert">${this.error}</p>`:this.page==='monitor'?s?html`<p>${tr("Gateway environment · system counters visible inside the container")}</p><div class="grid">
+   ${[['CPU',s.cpu===null?tr("Unavailable"):s.cpu+'%',s.cpu],[tr("Memory used"),gib(s.ram)+' / '+gib(s.total),100*s.ram/s.total],[tr("Thermal zone 0"),s.temp===null?tr("Unavailable"):s.temp+' °C',null],[tr("Workspace free"),gib(s.disk),s.capacity&&s.disk!==null?100*s.disk/s.capacity:null]].map(([name,value,n])=>html`<article><small>${name}</small><b>${value}</b>${typeof n==='number'?html`<meter aria-label=${name} max="100" value=${n}></meter>`:''}</article>`)}</div>`:'':!d?'':this.page==='home'?this.home(d):this.page==='calendar'?this.calendar(d):html`
+   <p>${tr("Current browser session · up to 100 messages · read only")}</p><div class="row panel">
+   <select aria-label="${tr("Choose Live")}" @change=${(e:Event)=>{this.selected=(e.target as HTMLSelectElement).value;this.filter='';void this.load();}}><option value="">${tr("Choose Live")}</option>${d.lives.map(l=>html`<option value=${l.id}>${l.name}</option>`)}</select>
+   <input type="search" placeholder="${tr("Search messages")}" .value=${this.filter} @input=${(e:Event)=>this.filter=(e.target as HTMLInputElement).value}></div>
+   ${this.selected&&!this.busy&&!this.history.length?tr("No messages in this session."):''}
+   ${this.history.filter(m=>m.content.toLowerCase().includes(this.filter.toLowerCase())).map(m=>html`<div class="item"><small>${m.role} · ${new Date(m.createdAt).toLocaleString(locale())}</small><div>${m.content}</div></div>`)}`}`;
  }
 }

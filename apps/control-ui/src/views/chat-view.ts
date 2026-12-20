@@ -1,8 +1,9 @@
+import { tr, LocalizedElement } from '../i18n.js';
 import {surface} from '../surface.js';
 import {cat,type Look} from '../cats.js';
 import { newUuid } from '../newUuid.js';
 // Copyright (c) 2026 Flavio Cerato
-import { LitElement, html, css } from 'lit';
+import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { iconStyles } from '../icons.js';
 
@@ -14,7 +15,7 @@ interface PendingFile {
 }
 
 @customElement('chat-view')
-export class ChatView extends LitElement {
+export class ChatView extends LocalizedElement {
   @property({ type: Object }) ws: any;
   @state() private messages: Array<{ role: string, text: string, sessionKey?: string, attachments?: PendingFile[] }> = [];
   @state() private userInput = '';
@@ -257,7 +258,7 @@ export class ChatView extends LitElement {
       const id=this.run;
       const result=await this.ws.request('observatory.read',{id});
       if(this.run===id)this.operations=result.events.map((e:any)=>[e.seq,e.state,e.phase,e.tool].filter(Boolean).join(' · '));
-    }catch{this.operations=['Run details unavailable'];}
+    }catch{this.operations=[tr("Run details unavailable")];}
   }
   private ticket='';
   private requestId='';
@@ -271,7 +272,7 @@ export class ChatView extends LitElement {
   private onFinal=(data:any)=>{if(data.sessionKey===this.sessionKeys.get(this.selectedLiveId))this.loading=false;};
   private onError=(data:any)=>{
     if(data.sessionKey!==this.sessionKeys.get(this.selectedLiveId))return;
-    this.messages=[...this.messages,{role:'assistant',text:data.message==='aborted'?'Run cancelled':'Error: '+data.message}];
+    this.messages=[...this.messages,{role:'assistant',text:data.message==='aborted'?tr("Run cancelled"):tr("Error:") + " "+data.message}];
     this.loading=false;
   };
   disconnectedCallback(){
@@ -355,7 +356,7 @@ export class ChatView extends LitElement {
     const files = input.files;
     if (!files || files.length === 0) return;
 
-    if(this.pendingFiles.length+files.length>5){alert('Max 5 allegati');input.value='';return;}
+    if(this.pendingFiles.length+files.length>5){alert(tr("Max 5 allegati"));input.value='';return;}
     for (const file of Array.from(files)) {
       // Max 10MB per file
       if (file.size > 10 * 1024 * 1024) {
@@ -399,18 +400,18 @@ export class ChatView extends LitElement {
         <select aria-label="Live" ?disabled=${this.loading} .value=${this.selectedLiveId} @change=${(e: Event) => this.onLiveChange(e)}>
           ${this.lives.map(l => html`<option ?selected=${l.id===this.selectedLiveId} value=${l.id}>${l.name}</option>`)}
         </select>
-        ${this.crews.length?html`<select aria-label="Chat with Crew" ?disabled=${this.loading} @change=${(e:Event)=>{
+        ${this.crews.length?html`<select aria-label="${tr("Chat with Crew")}" ?disabled=${this.loading} @change=${(e:Event)=>{
           const id=(e.target as HTMLSelectElement).value;
           if(id)this.dispatchEvent(new CustomEvent('navigate',{bubbles:true,composed:true,detail:{view:'crews',id}}));
-        }}><option value="">Crew…</option>${this.crews.map(c=>html`<option value=${c.id}>${c.name}</option>`)}</select>`:''}
+        }}><option value="">${tr("Crew…")}</option>${this.crews.map(c=>html`<option value=${c.id}>${c.name}</option>`)}</select>`:''}
         <button class="secondary" @click=${() => this.clearMemory()} ?disabled=${this.loading || !this.selectedLiveId}>
-          Clear Memory
+          ${tr("Clear Memory")}
         </button>
       </div>
 
       <div class="chat-container">
         <div class="messages" role="log">
-          ${!this.messages.length?html`<div class="empty">✦<b>${this.lives.find(l=>l.id===this.selectedLiveId)?.name||'Choose a Live'}</b>Send a message or attach a file to begin.</div>`:''}
+          ${!this.messages.length?html`<div class="empty">✦<b>${this.lives.find(l=>l.id===this.selectedLiveId)?.name||tr("Choose a Live")}</b>${tr("Send a message or attach a file to begin.")}</div>`:''}
           ${this.messages.map(m => html`
             <div class="message ${m.role}">
               ${m.text}
@@ -429,15 +430,15 @@ export class ChatView extends LitElement {
 
         <div class="input-area">
           ${this.run?html`<details style="max-height:18vh;overflow:auto" @toggle=${(e:Event)=>{if((e.target as HTMLDetailsElement).open)void this.inspect();}}>
-          <summary>Run details</summary>${this.operations.map(op=>html`<div>${op}</div>`)}</details>`:''}
-          ${this.loading?html`<small role="status">Working · waiting for a response or approval…</small>${this.run?html`<button class="secondary" @click=${this.stop}>Stop</button>`:''}`:''}
+          <summary>${tr("Run details")}</summary>${this.operations.map(op=>html`<div>${op}</div>`)}</details>`:''}
+          ${this.loading?html`<small role="status">${tr("Working · waiting for a response or approval…")}</small>${this.run?html`<button class="secondary" @click=${this.stop}>${tr("Stop")}</button>`:''}`:''}
           ${this.pendingFiles.length > 0 ? html`
             <div class="pending-files">
               ${this.pendingFiles.map((f, i) => html`
                 <div class="pending-file">
                   ${f.type.startsWith('image/')
                     ? html`<img src="${f.dataUrl}" />`
-                    : html`<div class="file-icon">${f.name.split('.').pop()?.toUpperCase() || 'FILE'}</div>`
+                    : html`<div class="file-icon">${f.name.split('.').pop()?.toUpperCase() || tr("FILE")}</div>`
                   }
                   <span>${f.name} (${this.formatFileSize(f.size)})</span>
                   <span class="remove-file" @click=${() => this.removePendingFile(i)}>&times;</span>
@@ -448,21 +449,21 @@ export class ChatView extends LitElement {
 
           <div class="input-row">
             <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.csv,.json,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.tsv,.markdown,.xml,.log" @change=${(e: Event) => this.onFileSelect(e)} />
-            <button class="btn-attach" @click=${() => this.triggerFileInput()} ?disabled=${this.loading} title="Attach file">
+            <button class="btn-attach" @click=${() => this.triggerFileInput()} ?disabled=${this.loading} title="${tr("Attach file")}">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>
               </svg>
             </button>
             <input
               type="text"
-              placeholder="Type a message..."
+              placeholder="${tr("Type a message...")}"
               .value=${this.userInput}
               @input=${(e: any) => this.userInput = e.target.value}
               @keydown=${(e: any) => e.key === 'Enter' && this.sendMessage()}
               ?disabled=${this.loading}
             />
             <button class="btn-send" @click=${() => this.sendMessage()} ?disabled=${this.loading || !this.selectedLiveId}>
-              ${this.loading ? '...' : 'Send'}
+              ${this.loading ? '...' : tr("Send")}
             </button>
           </div>
         </div>

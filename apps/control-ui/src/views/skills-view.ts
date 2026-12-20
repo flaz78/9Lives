@@ -1,10 +1,11 @@
+import { tr, LocalizedElement } from '../i18n.js';
 import {surface} from '../surface.js';
 // Copyright (c) 2026 Flavio Cerato
-import { LitElement, html, css } from 'lit';
+import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 @customElement('skills-view')
-export class SkillsView extends LitElement {
+export class SkillsView extends LocalizedElement {
     @property({ type: Object }) ws: any;
     @state() private skills: any[] = [];
 
@@ -23,15 +24,15 @@ export class SkillsView extends LitElement {
         try {
             this.skills = await this.ws.request('skills.list');
         } catch (err) {
-            console.error('Failed to list skills', err);
+            console.error(tr("Failed to list skills"), err);
         }
     }
 
     render() {
         return html`
       <div>
-        <h2>Skills Registry</h2>
-        <button @click=${() => this.reloadSkills()}>Reload Skills</button>
+        <h2>${tr("Skills Registry")}</h2>
+        <button @click=${() => this.reloadSkills()}>${tr("Reload Skills")}</button>
         <hr>
         <div class="skills-grid">
           ${this.skills.map(skill => html`

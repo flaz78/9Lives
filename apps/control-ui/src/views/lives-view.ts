@@ -1,7 +1,8 @@
+import { tr, LocalizedElement, locale } from '../i18n.js';
 import {surface,modalFocus} from '../surface.js';
 import {cat,fallback,names,accessories,type Look} from '../cats.js';
 // Copyright (c) 2026 Flavio Cerato
-﻿import { LitElement, html, css } from 'lit';
+﻿import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { iconStyles, iconEdit, iconDelete, iconPlayArrow, iconSend, iconChat2 } from '../icons.js';
 import { type ModelListResponse, type ModelOption, withSelectedModel } from '../lib/llm-models.js';
@@ -43,7 +44,7 @@ interface JobDraft {
 }
 
 @customElement('lives-view')
-export class LivesView extends LitElement {
+export class LivesView extends LocalizedElement {
   @property({ type: Object }) ws: any;
   @state() private lives: Live[] = [];
   @state() private allSkills: any[] = [];
@@ -217,7 +218,7 @@ export class LivesView extends LitElement {
     } catch (e) {
       if (request !== this.modelRequest) return;
       this.customModel = true;
-      console.error('Failed to load model options', e);
+      console.error(tr("Failed to load model options"), e);
       this.modelOptions = withSelectedModel([], this.editingLive?.model_name);
     } finally {
       if (request === this.modelRequest) {
@@ -266,12 +267,12 @@ export class LivesView extends LitElement {
   }
 
   async createJob() {
-    if (!this.newJob.cronExpr || !this.newJob.prompt) { alert('Cron and Prompt are required'); return; }
+    if (!this.newJob.cronExpr || !this.newJob.prompt) { alert(tr("Cron and Prompt are required")); return; }
     if (!this.editingLive?.id) return;
     try {
       const attachments=this.jobFiles && await Promise.all(this.jobFiles.map(f=>new Promise((resolve,reject)=>{
         const reader=new FileReader();
-        reader.onerror=()=>reject(Error('File non leggibile'));
+        reader.onerror=()=>reject(Error(tr("File non leggibile")));
         reader.onload=()=>resolve({fileName:f.name,dataUrl:reader.result});
         reader.readAsDataURL(f);
       })));
@@ -299,7 +300,7 @@ export class LivesView extends LitElement {
       this.resetJobForm();
       await this.loadJobs(this.editingLive.id);
     } catch (e: any) {
-      alert(this.editingJobId ? `Error updating job: ${e.message}` : 'Error creating job');
+      alert(this.editingJobId ? `Error updating job: ${e.message}` : tr("Error creating job"));
     }
   }
 
@@ -329,8 +330,8 @@ export class LivesView extends LitElement {
     try{
       await this.ws.request('avatar.set',{liveId,...look});
       this.looks=new Map(this.looks).set(liveId,look);
-      this.notice='Avatar saved';
-    }catch{this.notice='Avatar unavailable. Check your private token.';}
+      this.notice=tr("Avatar saved");
+    }catch{this.notice=tr("Avatar unavailable. Check your private token.");}
   }
   async loadLives() {
     void this.getLooks();
@@ -348,7 +349,7 @@ export class LivesView extends LitElement {
     try {
       this.allSkills = await this.ws.request('skills.list');
     } catch (e) {
-      console.error('Failed to load skills', e);
+      console.error(tr("Failed to load skills"), e);
     }
   }
 
@@ -357,7 +358,7 @@ export class LivesView extends LitElement {
     if (!live || !live.id || !live.name) return;
 
     if (this.modelOptionsLoading) return;
-    if (!live.model_name?.trim()) return alert('Enter a model ID.');
+    if (!live.model_name?.trim()) return alert(tr("Enter a model ID."));
     live.model_name = live.model_name.trim();
     // Build guardrail object from form fields (if enabled)
     if (this.showGuardrail) {
@@ -388,8 +389,8 @@ export class LivesView extends LitElement {
       this.closeModal();
       await this.loadLives();
     } catch (e: any) {
-      console.error('Save failed:', e);
-      alert('Error saving Live: ' + e.message);
+      console.error(tr("Save failed:"), e);
+      alert(tr("Error saving Live:") + " " + e.message);
     }
   }
 
@@ -430,7 +431,7 @@ export class LivesView extends LitElement {
       await this.ws.request('live.delete', { id });
       await this.loadLives();
     } catch (e) {
-      alert('Error deleting agent');
+      alert(tr("Error deleting agent"));
     }
   }
 
@@ -496,35 +497,35 @@ export class LivesView extends LitElement {
   }
 
   render() {
-    if (this.loading) return html`<div>Loading lives...</div>`;
+    if (this.loading) return html`<div>${tr("Loading lives...")}</div>`;
 
     return html`
       <header>
-        <h2>Agents (Lives)</h2>
-        <button class="btn-primary" @click=${this.openCreate}>+ New Agent</button>
+        <h2>${tr("Agents (Lives)")}</h2>
+        <button class="btn-primary" @click=${this.openCreate}>+ ${tr("New Agent")}</button>
       </header>
 
-      <input type="search" aria-label="Search Lives" placeholder="Search Lives or model" style="margin-bottom:18px" @input=${(e:Event)=>this.search=(e.target as HTMLInputElement).value}>
+      <input type="search" aria-label="${tr("Search Lives")}" placeholder="${tr("Search Lives or model")}" style="margin-bottom:18px" @input=${(e:Event)=>this.search=(e.target as HTMLInputElement).value}>
       <div role="status">${this.notice}</div>
       <div class="grid">
         ${this.lives.filter(l=>[l.name,l.model_name,l.model_provider].join(' ').toLowerCase().includes(this.search.toLowerCase())).map(live => html`
           <div class="card">
             <div class="card-title">${cat(live.id,this.looks.get(live.id),68)} ${live.name}</div>
-            <details><summary style="cursor:pointer;padding:10px">Customize avatar</summary>
+            <details><summary style="cursor:pointer;padding:10px">${tr("Customize avatar")}</summary>
             ${(['preset','palette','accessory'] as const).map(key=>html`<label>${key}
               <select aria-label=${key} @change=${(e:Event)=>{
                 const n=Number((e.target as HTMLSelectElement).value);
                 const look=this.looks.get(live.id)||fallback(live.id);
                 void this.saveLook(live.id,key==='preset'?{preset:n,palette:n,accessory:n}:{...look,[key]:n});
               }}>
-              ${(key==='preset'?names:key==='palette'?['Lilac','Sky','Graphite','Amber','Coral','Sage']:accessories).map((name,i)=>html`<option value=${i} ?selected=${(this.looks.get(live.id)||fallback(live.id))[key]===i}>${name}</option>`)}
+              ${(key==='preset'?names():key==='palette'?[tr("Lilac"),tr("Sky"),tr("Graphite"),tr("Amber"),tr("Coral"),tr("Sage")]:accessories()).map((name,i)=>html`<option value=${i} ?selected=${(this.looks.get(live.id)||fallback(live.id))[key]===i}>${name}</option>`)}
               </select></label>`)}</details>
-            <div class="card-model">${live.model_name} ${live.routing_default ? html`<span class="badge default">DEFAULT</span>` : ''}</div>
-            <div class="card-prompt">${live.system_prompt || 'No system prompt configured.'}</div>
+            <div class="card-model">${live.model_name} ${live.routing_default ? html`<span class="badge default">${tr("DEFAULT")}</span>` : ''}</div>
+            <div class="card-prompt">${live.system_prompt || tr("No system prompt configured.")}</div>
             <div class="card-footer">
-              <button class="btn-icon" title="Edit" @click=${() => this.openEdit(live)}>${iconEdit()}</button>
-              <button class="btn-icon" title="Run Now" @click=${() => this.triggerLive(live.id)}>${iconPlayArrow()}</button>
-              <button class="btn-icon" title="Delete" @click=${() => this.deleteLive(live.id)}>${iconDelete()}</button>
+              <button class="btn-icon" title="${tr("Edit")}" @click=${() => this.openEdit(live)}>${iconEdit()}</button>
+              <button class="btn-icon" title="${tr("Run Now")}" @click=${() => this.triggerLive(live.id)}>${iconPlayArrow()}</button>
+              <button class="btn-icon" title="${tr("Delete")}" @click=${() => this.deleteLive(live.id)}>${iconDelete()}</button>
             </div>
           </div>
         `)}
@@ -540,7 +541,7 @@ export class LivesView extends LitElement {
     const key = (live.model_name ?? '').trim().replace(/^models\//, '').replace(/^openai\/(?=gpt-5)/, '').replace(/-\d{4}-\d{2}-\d{2}$/, '');
     const levels = Object.hasOwn(this.reasoningOptions, key) ? this.reasoningOptions[key] : [];
     const labels: Record<string, string> = {
-      none: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high'
+      none: tr("Off"), minimal: tr("Minimal"), low: tr("Low"), medium: tr("Medium"), high: tr("High"), xhigh: tr("Extra high")
     };
     const selectedSkills = live.skills || [];
     const selectedChannels = live.channels || [];
@@ -548,13 +549,13 @@ export class LivesView extends LitElement {
     return html`
       <div class="modal-overlay">
         <div class="modal">
-          <div class="modal-title">${this.showCreateModal ? 'Create New Agent' : `Edit ${live.name}`}</div>
+          <div class="modal-title">${this.showCreateModal ? tr("Create New Agent") : `Edit ${live.name}`}</div>
           
           <div class="form-group">
-            <label>Unique ID (slug)</label>
+            <label>${tr("Unique ID (slug)")}</label>
             <input
                 type="text"
-                placeholder="e.g.: personal_assistant"
+                placeholder="${tr("e.g.: personal_assistant")}"
                 .value=${live.id || ''}
                 @input=${(e: any) => live.id = e.target.value}
                 ?disabled=${!this.showCreateModal}
@@ -562,20 +563,20 @@ export class LivesView extends LitElement {
           </div>
 
           <div class="form-group">
-            <label>Display Name</label>
+            <label>${tr("Display Name")}</label>
             <input
                 type="text"
-                placeholder="e.g.: My Assistant"
+                placeholder="${tr("e.g.: My Assistant")}"
                 .value=${live.name || ''}
                 @input=${(e: any) => live.name = e.target.value}
             />
           </div>
 
           <div class="form-group">
-            <label>Associated Skills (Agent Tools)</label>
+            <label>${tr("Associated Skills (Agent Tools)")}</label>
             <input
               type="text"
-              placeholder="Search skills..."
+              placeholder="${tr("Search skills...")}"
               style="margin-bottom: 0.5rem;"
               .value=${this.skillSearch}
               @input=${(e: any) => this.skillSearch = e.target.value}
@@ -592,14 +593,14 @@ export class LivesView extends LitElement {
                   ${s.name}
                 </div>
               `)}
-              ${this.allSkills.length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">No skills loaded</span>` : ''}
-              ${this.allSkills.length > 0 && this.allSkills.filter(s => s.name.toLowerCase().includes(this.skillSearch.toLowerCase())).length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">No skills found</span>` : ''}
+              ${this.allSkills.length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">${tr("No skills loaded")}</span>` : ''}
+              ${this.allSkills.length > 0 && this.allSkills.filter(s => s.name.toLowerCase().includes(this.skillSearch.toLowerCase())).length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">${tr("No skills found")}</span>` : ''}
             </div>
           </div>
 
           ${selectedSkills.includes('webhook') ? html`
             <div class="form-group">
-              <label>Allowed Webhooks for this Live</label>
+              <label>${tr("Allowed Webhooks for this Live")}</label>
               <div class="skills-selection">
                 ${this.webhookConfigs.map((hook: any) => html`
                   <div role="button" tabindex="0" @keydown=${(e:KeyboardEvent)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();(e.currentTarget as HTMLElement).click();}}}
@@ -609,34 +610,34 @@ export class LivesView extends LitElement {
                     ${hook.name || hook.id}
                   </div>
                 `)}
-                ${this.webhookConfigs.length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">No webhooks configured in Connectors</span>` : ''}
+                ${this.webhookConfigs.length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">${tr("No webhooks configured in Connectors")}</span>` : ''}
               </div>
               <div style="font-size: 0.75rem; color: #8b9bb5;">
-                If no webhook is selected, the Live can use all configured webhooks.
+                ${tr("If no webhook is selected, the Live can use all configured webhooks.")}
               </div>
             </div>
           ` : ''}
           <div class="form-group">
-            <label>System Prompt (Personality and Rules)</label>
+            <label>${tr("System Prompt (Personality and Rules)")}</label>
             <textarea
-                placeholder="You are an assistant specialized in..."
+                placeholder="${tr("You are an assistant specialized in...")}"
                 .value=${live.system_prompt || ''}
                 @input=${(e: any) => live.system_prompt = e.target.value}
             ></textarea>
           </div>
 
-          <p>9Lives gestisce strumenti, autorizzazioni e verifiche per questo Live.</p>
-          ${live.runtime_engine === 'codex' ? html`<p>Connessione isolata esistente · solo testo. Richiede un worker Linux x64 e Responses locale.</p>` : html`
+          <p>${tr("9Lives gestisce strumenti, autorizzazioni e verifiche per questo Live.")}</p>
+          ${live.runtime_engine === 'codex' ? html`<p>${tr("Connessione isolata esistente · solo testo. Richiede un worker Linux x64 e Responses locale.")}</p>` : html`
           <div class="form-group">
-            <label>AI Connection (Provider)</label>
+            <label>${tr("AI Connection (Provider)")}</label>
             <select @change=${async (e: any) => { live.llm_config_id = e.target.value; await this.loadModelOptions(live.llm_config_id || '', false); }}>
-              <option value="" ?selected=${!live.llm_config_id}>Default (OpenAI Cloud)</option>
+              <option value="" ?selected=${!live.llm_config_id}>${tr("Default (OpenAI Cloud)")}</option>
               ${this.llmConfigs.map(c => html`<option value=${c.id} ?selected=${live.llm_config_id === c.id}>${c.name} (${c.provider})</option>`)}
             </select>
           </div>`}
 
           <div class="form-group">
-            <label>LLM Model (Model ID)</label>
+            <label>${tr("LLM Model (Model ID)")}</label>
             <select ?disabled=${this.modelOptionsLoading} @change=${(e: Event) => {
               live.model_name = (e.target as HTMLSelectElement).value;
               this.customModel = !live.model_name;
@@ -644,28 +645,28 @@ export class LivesView extends LitElement {
               this.requestUpdate();
             }}>
               ${this.modelOptions.map(option => html`<option value=${option.id} .selected=${!this.customModel && live.model_name === option.id}>${option.label}</option>`)}
-              <option value="" .selected=${this.customModel}>Custom model ID</option>
+              <option value="" .selected=${this.customModel}>${tr("Custom model ID")}</option>
             </select>
-            ${this.customModel ? html`<input aria-label="Custom model ID" placeholder="Model ID"
+            ${this.customModel ? html`<input aria-label="${tr("Custom model ID")}" placeholder="${tr("Model ID")}"
               .value=${live.model_name ?? ''} @input=${(e: Event) => {
                 live.model_name = (e.target as HTMLInputElement).value;
                 live.reasoning_effort = null;
                 this.requestUpdate();
               }} />` : ''}
             <div style="font-size: 0.75rem; color: #8b9bb5;">
-              ${this.modelOptionsLoading ? 'Loading models...' : `Provider: ${live.model_provider || 'openai'}`}
+              ${this.modelOptionsLoading ? tr("Loading models...") : `Provider: ${live.model_provider || 'openai'}`}
             </div>
           </div>
 
           <div class="form-group">
-            <label for="reasoning-effort">Reasoning effort</label>
+            <label for="reasoning-effort">${tr("Reasoning effort")}</label>
             <select id="reasoning-effort" ?disabled=${this.modelOptionsLoading || !levels.length}
               @change=${(e: Event) => {
                 live.reasoning_effort = (e.target as HTMLSelectElement).value || null;
                 this.requestUpdate();
               }}>
               <option value="" .selected=${!live.reasoning_effort}>
-                ${levels.length ? 'Model default' : this.effortError ? 'Gateway options unavailable' : 'No reasoning settings for this model'}
+                ${levels.length ? tr("Model default") : this.effortError ? tr("Gateway options unavailable") : tr("No reasoning settings for this model")}
               </option>
               ${levels.map(level => html`
                 <option value=${level} .selected=${live.reasoning_effort === level}>${labels[level]}</option>
@@ -674,7 +675,7 @@ export class LivesView extends LitElement {
           </div>
 
           <div class="form-group">
-            <label>Connected Channels (message sources)</label>
+            <label>${tr("Connected Channels (message sources)")}</label>
             <div class="skills-selection">
               ${this.telegramBots.map(bot => {
           const channelId = `telegram:${bot.id}`;
@@ -693,14 +694,14 @@ export class LivesView extends LitElement {
               >
                 ${iconChat2()} WhatsApp
               </div>
-              ${this.telegramBots.length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">No Telegram bots configured in settings</span>` : ''}
+              ${this.telegramBots.length === 0 ? html`<span style="font-size: 0.8rem; color: #555;">${tr("No Telegram bots configured in settings")}</span>` : ''}
             </div>
           </div>
 
           <div class="form-group">
             <label>
                 <input type="checkbox" .checked=${!!live.routing_default} @change=${(e: any) => live.routing_default = e.target.checked} />
-                Default Agent (receives messages on orphan channels)
+                ${tr("Default Agent (receives messages on orphan channels)")}
             </label>
           </div>
 
@@ -708,41 +709,41 @@ export class LivesView extends LitElement {
           <div class="form-group">
             <label>
                 <input type="checkbox" .checked=${this.showGuardrail} @change=${(e: any) => { this.showGuardrail = e.target.checked; this.requestUpdate(); }} />
-                Enable Guardrail (Safety Constraints)
+                ${tr("Enable Guardrail (Safety Constraints)")}
             </label>
           </div>
 
           ${this.showGuardrail ? html`
             <div style="background: #111; padding: 1rem; border-radius: 8px; border: 1px solid #4a3520; display: flex; flex-direction: column; gap: 0.75rem;">
-              <div style="font-size: 0.85rem; color: #f59e0b; font-weight: 600;">Agent Guardrail</div>
+              <div style="font-size: 0.85rem; color: #f59e0b; font-weight: 600;">${tr("Agent Guardrail")}</div>
 
               <div class="form-group">
-                <label>Blocked Skills (comma-separated names)</label>
+                <label>${tr("Blocked Skills (comma-separated names)")}</label>
                 <input
                   type="text"
-                  placeholder="e.g.: gmail, filesystem, browser_automation"
+                  placeholder="${tr("e.g.: gmail, filesystem, browser_automation")}"
                   .value=${this.guardrailDeniedSkills}
                   @input=${(e: any) => this.guardrailDeniedSkills = e.target.value}
                 />
-                <div style="font-size: 0.72rem; color: #666;">The agent will not be able to use these skills, even if assigned.</div>
+                <div style="font-size: 0.72rem; color: #666;">${tr("The agent will not be able to use these skills, even if assigned.")}</div>
               </div>
 
               <div style="display: flex; gap: 0.75rem;">
                 <div class="form-group" style="flex:1">
-                  <label>Max Iterations</label>
+                  <label>${tr("Max Iterations")}</label>
                   <input
                     type="number"
-                    placeholder="10 (default)"
+                    placeholder="${tr("10 (default)")}"
                     min="1" max="50"
                     .value=${this.guardrailMaxIter}
                     @input=${(e: any) => this.guardrailMaxIter = e.target.value}
                   />
                 </div>
                 <div class="form-group" style="flex:1">
-                  <label>Max Tool Calls</label>
+                  <label>${tr("Max Tool Calls")}</label>
                   <input
                     type="number"
-                    placeholder="30 (default)"
+                    placeholder="${tr("30 (default)")}"
                     min="1" max="100"
                     .value=${this.guardrailMaxTools}
                     @input=${(e: any) => this.guardrailMaxTools = e.target.value}
@@ -751,51 +752,51 @@ export class LivesView extends LitElement {
               </div>
 
               <div class="form-group">
-                <label>Tools Requiring Confirmation (comma-separated names)</label>
+                <label>${tr("Tools Requiring Confirmation (comma-separated names)")}</label>
                 <input
                   type="text"
-                  placeholder="e.g.: gmail.sendEmail, filesystem.deleteFile"
+                  placeholder="${tr("e.g.: gmail.sendEmail, filesystem.deleteFile")}"
                   .value=${this.guardrailConfirmation}
                   @input=${(e: any) => this.guardrailConfirmation = e.target.value}
                 />
-                <div style="font-size: 0.72rem; color: #666;">The agent will ask for confirmation before using these tools.</div>
+                <div style="font-size: 0.72rem; color: #666;">${tr("The agent will ask for confirmation before using these tools.")}</div>
               </div>
             </div>
           ` : ''}
 
           ${!this.showCreateModal ? html`
             <hr style="border: none; border-top: 1px solid #333; margin: 1rem 0;" />
-            <h3 style="margin: 0; color: #fff; font-size: 1.1rem;">Cron Jobs (Scheduled Actions)</h3>
+            <h3 style="margin: 0; color: #fff; font-size: 1.1rem;">${tr("Cron Jobs (Scheduled Actions)")}</h3>
             <div class="form-group" style="background: #111; padding: 1rem; border-radius: 8px; border: 1px solid #333;">
-              <div style="font-size: 0.8rem; color: #94a3b8;">${this.editingJobId ? `Edit job: ${this.editingJobId}` : 'New job'}</div>
+              <div style="font-size: 0.8rem; color: #94a3b8;">${this.editingJobId ? `Edit job: ${this.editingJobId}` : tr("New job")}</div>
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-               <input type="text" placeholder="Job Name" .value=${this.newJob.name} @input=${(e: any) => this.newJob.name = e.target.value} />
-               <input type="text" placeholder="Cron Expr (e.g.: 0 9 * * *)" .value=${this.newJob.cronExpr} @input=${(e: any) => this.newJob.cronExpr = e.target.value} />
+               <input type="text" placeholder="${tr("Job Name")}" .value=${this.newJob.name} @input=${(e: any) => this.newJob.name = e.target.value} />
+               <input type="text" placeholder="${tr("Cron Expr (e.g.: 0 9 * * *)")}" .value=${this.newJob.cronExpr} @input=${(e: any) => this.newJob.cronExpr = e.target.value} />
               </div>
-              <label>Allegati del job · max 5 file da 10 MiB
+              <label>${tr("Allegati del job · max 5 file da 10 MiB")}
                 <input id="job-files" type="file" multiple accept=".doc,.docx,.pdf,.ppt,.pptx,.xls,.xlsx,.md,.txt,.csv,.tsv,.json,.xml,.log,.markdown,image/*"
                   @change=${(e:Event)=>{
                     const input=e.target as HTMLInputElement;
                     const files=Array.from(input.files??[]);
                     if(files.length>5||files.some(f=>!f.size||f.size>10485760)){
-                      this.resetFiles();alert('Max 5 file non vuoti da 10 MiB');return;
+                      this.resetFiles();alert(tr("Max 5 file non vuoti da 10 MiB"));return;
                     }
                     this.jobFiles=files.length?files:undefined;
                   }}>
               </label>
               ${this.editingJobId&&this.jobs.find((j:any)=>j.id===this.editingJobId)?.has_documents?html`
-                <small>${this.jobFiles===undefined?'Allegati già salvati. Seleziona nuovi file per sostituirli.':this.jobFiles.length?'Sostituzione al salvataggio':'Rimozione al salvataggio'}</small>
-                <button type="button" class="btn-secondary" @click=${()=>{this.resetFiles();this.jobFiles=[];}}>Rimuovi allegati</button>`:''}
-              <textarea placeholder="Prompt to run (e.g. Send me the daily report)" .value=${this.newJob.prompt} @input=${(e: any) => this.newJob.prompt = e.target.value} style="min-height: 60px;"></textarea>
+                <small>${this.jobFiles===undefined?tr("Allegati già salvati. Seleziona nuovi file per sostituirli."):this.jobFiles.length?tr("Sostituzione al salvataggio"):tr("Rimozione al salvataggio")}</small>
+                <button type="button" class="btn-secondary" @click=${()=>{this.resetFiles();this.jobFiles=[];}}>${tr("Rimuovi allegati")}</button>`:''}
+              <textarea placeholder="${tr("Prompt to run (e.g. Send me the daily report)")}" .value=${this.newJob.prompt} @input=${(e: any) => this.newJob.prompt = e.target.value} style="min-height: 60px;"></textarea>
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center;">
-                <label>From:</label>
+                <label>${tr("From:")}</label>
                 <input type="date" .value=${this.newJob.startDate} @input=${(e: any) => this.newJob.startDate = e.target.value} />
-                <label>To:</label>
+                <label>${tr("To:")}</label>
                 <input type="date" .value=${this.newJob.endDate} @input=${(e: any) => this.newJob.endDate = e.target.value} />
               </div>
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-                <button class="btn-primary" style="width: fit-content;" @click=${this.createJob}>${this.editingJobId ? 'Save Job' : '+ Add Job'}</button>
-                ${this.editingJobId ? html`<button class="btn-secondary" style="padding: 0.5rem 0.8rem;" @click=${this.resetJobForm}>Cancel Edit</button>` : ''}
+                <button class="btn-primary" style="width: fit-content;" @click=${this.createJob}>${this.editingJobId ? tr("Save Job") : tr("+ Add Job")}</button>
+                ${this.editingJobId ? html`<button class="btn-secondary" style="padding: 0.5rem 0.8rem;" @click=${this.resetJobForm}>${tr("Cancel Edit")}</button>` : ''}
               </div>
             </div>
             
@@ -803,27 +804,27 @@ export class LivesView extends LitElement {
               ${this.jobs.map(j => html`
                 <div style="background: #222; padding: 0.5rem 1rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
                   <div>
-                    <strong style="color: #fff;">${j.name || 'Unnamed'}</strong> <span style="color: #aaa; font-size: 0.85rem;">[${j.cron_expr}]</span>
+                    <strong style="color: #fff;">${j.name || tr("Unnamed")}</strong> <span style="color: #aaa; font-size: 0.85rem;">[${j.cron_expr}]</span>
                     <span style="margin-left: 0.5rem; font-size: 0.75rem; color: ${j.enabled ? '#34d399' : '#f87171'};">
-                      ${j.enabled ? 'ACTIVE' : 'DISABLED'}
+                      ${j.enabled ? tr("ACTIVE") : tr("DISABLED")}
                     </span>
                     <div style="font-size: 0.8rem; color: #888; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 300px;">
                       ${j.prompt}
                     </div>
                     ${j.start_date || j.end_date ? html`
                       <div style="font-size: 0.75rem; color: #6366f1;">
-                        ${j.start_date ? 'From: ' + new Date(j.start_date).toLocaleDateString() : ''}
-                        ${j.end_date ? 'To: ' + new Date(j.end_date).toLocaleDateString() : ''}
+                        ${j.start_date ? tr("From:") + " " + new Date(j.start_date).toLocaleDateString(locale()) : ''}
+                        ${j.end_date ? tr("To:") + " " + new Date(j.end_date).toLocaleDateString(locale()) : ''}
                       </div>
                     ` : ''}
                   </div>
                   <div style="display: flex; gap: 0.4rem;">
                     <label style="display:flex; align-items:center; gap:0.3rem; color:#ccc; font-size:0.8rem;">
                       <input type="checkbox" .checked=${!!j.enabled} @change=${(e: any) => this.setJobEnabled(j.id, e.target.checked)} />
-                      On
+                      ${tr("On")}
                     </label>
-                    <button class="btn-secondary" style="padding: 0.3rem 0.6rem;" @click=${() => this.startEditJob(j)}>Edit</button>
-                    <button class="btn-secondary" style="color: #f87171; border-color: #4d0a0a; padding: 0.3rem 0.6rem;" @click=${() => this.deleteJob(j.id)}>Remove</button>
+                    <button class="btn-secondary" style="padding: 0.3rem 0.6rem;" @click=${() => this.startEditJob(j)}>${tr("Edit")}</button>
+                    <button class="btn-secondary" style="color: #f87171; border-color: #4d0a0a; padding: 0.3rem 0.6rem;" @click=${() => this.deleteJob(j.id)}>${tr("Remove")}</button>
                   </div>
                 </div>
               `)}
@@ -831,8 +832,8 @@ export class LivesView extends LitElement {
           ` : ''}
 
           <div class="modal-actions">
-            <button class="btn-secondary" @click=${this.closeModal}>Cancel</button>
-            <button class="btn-primary" ?disabled=${this.modelOptionsLoading} @click=${this.saveLive}>${this.showCreateModal ? 'Create Live' : 'Save Changes'}</button>
+            <button class="btn-secondary" @click=${this.closeModal}>${tr("Cancel")}</button>
+            <button class="btn-primary" ?disabled=${this.modelOptionsLoading} @click=${this.saveLive}>${this.showCreateModal ? tr("Create Live") : tr("Save Changes")}</button>
           </div>
         </div>
       </div>
@@ -843,17 +844,17 @@ export class LivesView extends LitElement {
     return html`
       <div class="modal-overlay">
         <div class="modal">
-          <div class="modal-title">Run Test: ${this.runningLive}</div>
+          <div class="modal-title">${tr("Run Test:")} ${this.runningLive}</div>
           <div class="form-group">
-            <label>Messaggio di input</label>
+            <label>${tr("Messaggio di input")}</label>
             <input type="text" .value=${this.runPrompt} @input=${(e: any) => this.runPrompt = e.target.value} />
           </div>
-          <button class="btn-primary" @click=${() => this.triggerLive(this.runningLive!)}>Lancia</button>
+          <button class="btn-primary" @click=${() => this.triggerLive(this.runningLive!)}>${tr("Lancia")}</button>
 
-          <div class="run-box">${this.runResponse || 'In attesa di risposta...'}</div>
+          <div class="run-box">${this.runResponse || tr("In attesa di risposta...")}</div>
 
           <div class="modal-actions">
-            <button class="btn-secondary" @click=${this.closeModal}>Chiudi</button>
+            <button class="btn-secondary" @click=${this.closeModal}>${tr("Chiudi")}</button>
           </div>
         </div>
       </div>
