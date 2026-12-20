@@ -21,7 +21,15 @@ Create **Lives (agents)**, give them **Skills (tools)**, and orchestrate them wi
 
 ---
 
-## What's new in V2
+## What's new in V2.2
+
+[Scheduled email reports](docs/scheduled-reports.md) support three opt-in presets for Italian news, weather in Manta (Italy) and daily workout plans. The workout preset saves and attaches a Markdown file. Each authorized job sends only to its configured Gmail account.
+
+The scheduler records SMTP acceptance before marking these reports complete. If an attempted submission has no receipt, check Sent mail before retrying. SMTP acceptance alone does not guarantee inbox delivery.
+
+Existing installations need the [reports Compose overlay](docker-compose.reports.yml), a private socket directory and individual grants for these presets. Changing a job's schedule, Live or prompt requires a new grant. Other jobs keep their existing behavior.
+
+## V2 features
 
 Choose a connection and model for each Live. 9Lives handles the execution loop, approvals and run history. The same interface works across providers. Existing isolated profiles retain their restrictions. Raspberry Pi users can run the standard workflow without installing a separate CLI.
 
@@ -113,7 +121,7 @@ support the requested reasoning effort.
 
 ### Upgrading an existing installation
 
-Back up PostgreSQL, the workspace, data, Compose overrides and encryption keys. Preserve the existing database volume and master key. Check for active runs and pending approvals before restarting. The gateway applies database migrations at startup, including [019_run_controls.sql](apps/gateway/src/storage/pg/migrations/019_run_controls.sql).
+Back up PostgreSQL, the workspace, data, Compose overrides and encryption keys. Preserve the existing database volume and master key. Check for active runs and pending approvals before restarting. The gateway applies database migrations at startup, including [019_run_controls.sql](apps/gateway/src/storage/pg/migrations/019_run_controls.sql) and [020_scheduled_delivery.sql](apps/gateway/src/storage/pg/migrations/020_scheduled_delivery.sql).
 
 For a standard source build on a clean main branch, run the following from the repository root. If an override pins a custom gateway image, review that override first and keep the previous image for rollback.
 
@@ -124,7 +132,7 @@ docker compose ps
 curl --retry 10 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:3000/healthz
 ```
 
-Verify your Lives, scheduled jobs and connectors after startup. The health endpoint reports the internal package version. Use the Git tag to identify release V2.
+Verify your Lives, scheduled jobs and connectors after startup. The health endpoint reports the internal package version. Use the Git tag to identify the release.
 
 ## Skills
 
