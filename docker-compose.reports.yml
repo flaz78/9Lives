@@ -1,0 +1,23 @@
+# Use a private, empty directory owned by root with mode 0700 for REPORT_SOCKET_DIR.
+# REPORT_GRANTS contains approved per-job fingerprints. Keep these out of Git.
+services:
+  gateway:
+    environment:
+      REPORT_GRANTS: ${REPORT_GRANTS:?Pin scheduled job grants}
+    volumes:
+      - ${REPORT_SOCKET_DIR:?Set REPORT_SOCKET_DIR}:/delivery:ro
+  report-mail:
+    image: ${REPORT_IMAGE:?Use the matching gateway image}
+    entrypoint: ["node", "/app/apps/gateway/dist/runtime/reportWorker.js"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [report-egress]
+    restart: unless-stopped
+    pids_limit: 40
+    cpus: 0.5
+    volumes:
+      - ${REPORT_SOCKET_DIR:?Set REPORT_SOCKET_DIR}:/delivery:rw
+      - ./workspace/storage/reports:/reports:rw
+networks:
+  report-egress: {}

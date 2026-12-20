@@ -131,3 +131,26 @@ test('streamed calls reassemble arguments and reject truncation before dispatch'
     assert.deepEqual(JSON.parse(result.message.tool_calls![0].function.arguments),{});
     await assert.rejects(streamed(chunks(false)),/Incomplete/);
 });
+
+test('scheduled reports pin job, schedule, live, recipient and weather date',async()=>{
+    const {grant,forecast}=await import('../src/runtime/scheduledReports.js');
+    const {digest}=await import('../src/runtime/runStore.js');
+    const old=process.env.REPORT_GRANTS;
+    const job={id:'a',live_id:'b',crew_id:null,cron_expr:'0 8 * * *',prompt:'to me@example.invalid',enabled:true};
+    process.env.REPORT_GRANTS=JSON.stringify({a:{kind:'weather',hash:digest(JSON.stringify(['a','b',null,job.cron_expr,job.prompt]))}});
+    try{
+        assert.equal(grant(job),'weather');
+        assert.equal(grant({...job,id:'unknown'}),undefined);
+        for(const change of [{enabled:false},{live_id:'other'},{prompt:'else@example.invalid'},{cron_expr:'* * * * *'},{crew_id:'other'}])
+            assert.throws(()=>grant({...job,...change}));
+        const day='2026-12-20';
+        const data={current:{time:day+'T09:00',temperature_2m:11,weather_code:1},
+            hourly:{time:Array.from({length:24},(_,i)=>day+'T'+String(i).padStart(2,'0')+':00'),
+            precipitation_probability:Array(24).fill(0),weather_code:Array(24).fill(0)}};
+        data.hourly.precipitation_probability[17]=80;
+        assert.match(forecast(data,day).text,/peggioramento dopo le 16/);
+        data.current.weather_code=63;
+        assert.match(forecast(data,day).text,/INDOOR/);
+        assert.throws(()=>forecast(data,'2026-12-21'));
+    }finally{if(old===undefined)delete process.env.REPORT_GRANTS;else process.env.REPORT_GRANTS=old;}
+});

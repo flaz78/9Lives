@@ -3,6 +3,7 @@ import { authenticated } from '../ws/authenticated.js';
 ﻿import cron from 'node-cron';
 import { scheduled, recover } from './runStore.js';
 import { query } from '../storage/pg/pool.js';
+import {grant} from './scheduledReports.js';
 import { runLive } from './orchestrator.js';
 import { runCrew } from './crewOrchestrator.js';
 import { logger } from '../util/logger.js';
@@ -56,6 +57,8 @@ export async function reloadJobs(wss: WebSocketServer) {
 
             const unit = job.cron_expr.trim().split(/\s+/).length === 5 ? 60000 : 1000;
             const instant = new Date(Math.floor(now / unit) * unit);
+            let report=false;
+            try{report=!!grant(job);}catch{logger.warn('Scheduled report needs reauthorization'); return;}
             await scheduled(job.id, instant, async (causeId, signal) => {
                 const targetKind = job.crew_id ? 'crew' : 'live';
                 const targetId = job.crew_id || job.live_id;
@@ -93,12 +96,13 @@ export async function reloadJobs(wss: WebSocketServer) {
                 } else if (job.live_id) {
                     await runLive({
                         liveId: job.live_id,
+                        reportJob: report?job.id:undefined,
                         ...baseRunOptions,
                     });
                 } else {
                     logger.warn(`Skipping job ${job.id}: no live_id or crew_id configured`);
                 }
-            }).catch(() => logger.warn('Scheduled execution failed or requires reconciliation'));
+            },report).catch(() => logger.warn('Scheduled execution failed or requires reconciliation'));
         });
 
         scheduledTasks.set(job.id, task);

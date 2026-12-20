@@ -37,6 +37,7 @@ const MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_SAME_TOOL_CALLS = 2;
 
 export interface RunOptions {
+    reportJob?:string;
     signal?: AbortSignal;
     causeId?: string;
     timeoutMs?: number;
@@ -256,6 +257,10 @@ async function executeLive(opts: RunOptions, control: Control): Promise<string> 
         const enforcer = new GuardrailEnforcer(effectiveGuardrail);
         logger.info(`Guardrails loaded for live ${liveId}: maxIter=${enforcer.maxIterations}, maxTools=${enforcer.maxToolCalls}, denied=${effectiveGuardrail.skills.deny.join(',') || 'none'}`);
 
+        if(opts.reportJob && opts.causeId){
+            const {deliver}=await import('./scheduledReports.js');
+            return deliver(opts.reportJob,opts.causeId,control,live,enforcer,client);
+        }
         // Load associated skills
         const skillLoader = new SkillLoader(SKILLS_DIR);
         const associatedSkillNames = Array.from(new Set([...(live.skills || []), ...BUILTIN_SKILLS]));

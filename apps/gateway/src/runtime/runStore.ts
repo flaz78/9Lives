@@ -85,7 +85,7 @@ export function heartbeat(id: string, abort: AbortController, job = false) {
     }, 20000).unref();
 }
 
-export async function scheduled(job: string, instant: Date, execute: (id:string, signal:AbortSignal)=>Promise<void>) {
+export async function scheduled(job: string, instant: Date, execute: (id:string, signal:AbortSignal)=>Promise<void>, report=false) {
     const id = randomUUID();
 
     const claim = await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state)
@@ -105,7 +105,12 @@ export async function scheduled(job: string, instant: Date, execute: (id:string,
         return true;
     } finally {
         clearInterval(timer);
-        await query("UPDATE harness_occurrences SET state=$2 WHERE id=$1 AND state='active'", [id,status]);
+        await query(`UPDATE harness_occurrences SET state=CASE
+            WHEN $2='ambiguous' AND EXISTS (SELECT FROM scheduled_delivery WHERE occurrence_id=$1 AND accepted_at IS NOT NULL) THEN 'done'
+            WHEN $3 AND $2='ambiguous' AND NOT EXISTS (SELECT FROM scheduled_delivery WHERE occurrence_id=$1)
+            AND EXISTS (SELECT FROM harness_runs WHERE cause_id=$1 AND state='failed' AND phase='model')
+            AND NOT EXISTS (SELECT FROM harness_runs WHERE cause_id=$1 AND (phase IN ('dispatch','returned','ambiguous') OR crew_ref IS NOT NULL))
+            THEN 'failed' ELSE $2 END WHERE id=$1 AND state='active'`,[id,status,report]);
     }
 }
 
