@@ -12,7 +12,7 @@ const sourceLabel=(key:string)=>({
   private:tr('Other activity')
 } as Record<string,string>)[key]||tr('All readable messages');
 type Live={id:string,name:string,ref:string,model_name:string,model_provider:string};
-type Job={id:string,name:string,days:number[],enabled:boolean,invalid?:boolean,cron_expr:string,live_id:string,crew_id:string};
+type Job={state?:string,occurrence?:string,failure_reason?:string,id:string,name:string,days:number[],enabled:boolean,invalid?:boolean,cron_expr:string,live_id:string,crew_id:string};
 type Run={pending:number,live_ref:string,state:string,ms:string};
 type Stats={cpu:number|null,temp:number|null,total:number,ram:number,disk:number|null,capacity:number|null};
 type Snapshot={lives:Live[],jobs:Job[],zone:string,now:string};
@@ -87,12 +87,15 @@ export class Dashboard extends LocalizedElement {
    clearTimeout(this.debounce);
    this.debounce=window.setTimeout(()=>void this.readMemory(),250);
  }
+ private onJobRun=()=>{if(this.page==='calendar')void this.load();};
  connectedCallback(){
    super.connectedCallback();
    this.ws?.on('memory.changed',this.changed);
+   this.ws?.on('job.run',this.onJobRun);
  }
  disconnectedCallback(){
    this.ws?.off('memory.changed',this.changed);
+   this.ws?.off('job.run',this.onJobRun);
    clearTimeout(this.debounce);this.version++;
    super.disconnectedCallback();
  }
@@ -201,6 +204,16 @@ export class Dashboard extends LocalizedElement {
      <p>${l.model_provider} · ${l.model_name}</p><div class="row"><small data-state=${state||''}>${state?tr("Last ·") + " "+tr(state):tr("No recent runs")}</small><button @click=${()=>this.go('chat',l.id)}>${tr("Chat →")}</button></div></article>`;
    })}</div>`;
  }
+ private jobStatus(job:Job,zone:string){
+   if(!job.state||!job.occurrence)return '';
+   const state:Record<string,string>={done:tr('Completed'),active:tr('In progress'),ambiguous:tr('Check delivery'),failed:tr('Failed'),skipped:tr('Skipped')};
+   const reason:Record<string,string>={authorization:tr('Authorization needs review'),blocked:tr('Tool blocked'),
+     research:tr('Research incomplete'),empty:tr('Incomplete response'),timeout:tr('Timed out'),
+     interrupted:tr('Interrupted'),delivery:tr('Delivery unconfirmed'),locked:tr('Previous run unresolved'),
+     configuration:tr('Check configuration'),changed:tr('Job changed'),execution:tr('Execution error'),report:tr('Report error')};
+   return html`<p data-state=${job.state}>${tr('Last run')} · ${new Date(job.occurrence).toLocaleString(locale(),{timeZone:zone})}
+     · <strong>${state[job.state]}</strong>${job.failure_reason&&job.state!=='done'?' · '+(reason[job.failure_reason]||job.failure_reason):''}</p>`;
+ }
  private calendar(d:Snapshot){
    const fmt=(at:number)=>new Date(at).toLocaleDateString(locale(),{timeZone:d.zone,day:'numeric',month:'short'});
    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:d.zone}).formatToParts(new Date(d.now));
@@ -213,7 +226,7 @@ export class Dashboard extends LocalizedElement {
    })}</div><div class="row"><h2>${this.day||tr("All jobs")}</h2><button @click=${()=>this.day=''}>${tr("All dates")}</button></div>
    ${d.jobs.filter(j=>!this.day||j.days.some(t=>fmt(t)===this.day)).map(j=>{
      const t=j.days.find(t=>!this.day||fmt(t)===this.day);
-     return html`<div class="row item"><div><strong>${j.name||j.id}</strong><p>${d.lives.find(l=>l.id===j.live_id)?.name||j.crew_id} · ${j.cron_expr}</p></div>
+     return html`<div class="row item"><div><strong>${j.name||j.id}</strong><p>${d.lives.find(l=>l.id===j.live_id)?.name||j.crew_id} · ${j.cron_expr}</p>${this.jobStatus(j,d.zone)}</div>
      <time>${!j.enabled?tr("Paused"):j.invalid?tr("Invalid schedule"):t?fmt(t)+' · '+new Date(t).toLocaleTimeString(locale(),{timeZone:d.zone}):tr("No occurrence in 14 days")}</time></div>`;
    })}`;
  }

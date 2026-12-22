@@ -36,6 +36,7 @@ interface LLMConfig {
 }
 
 interface JobDraft {
+  telegramDelivery?: boolean;
   name: string;
   cronExpr: string;
   prompt: string;
@@ -258,6 +259,7 @@ export class LivesView extends LocalizedElement {
     this.resetFiles();
     this.editingJobId = job.id;
     this.newJob = {
+      telegramDelivery: !!job.telegram_pin,
       name: job.name || '',
       cronExpr: job.cron_expr || '0 9 * * *',
       prompt: job.prompt || '',
@@ -281,6 +283,7 @@ export class LivesView extends LocalizedElement {
           attachments,
           id: this.editingJobId,
           name: this.newJob.name,
+          telegramDelivery: !!this.newJob.telegramDelivery,
           cronExpr: this.newJob.cronExpr,
           prompt: this.newJob.prompt,
           startDate: this.newJob.startDate,
@@ -291,6 +294,7 @@ export class LivesView extends LocalizedElement {
           attachments,
           liveId: this.editingLive.id,
           name: this.newJob.name,
+          telegramDelivery: !!this.newJob.telegramDelivery,
           cronExpr: this.newJob.cronExpr,
           prompt: this.newJob.prompt,
           startDate: this.newJob.startDate || undefined,
@@ -787,6 +791,11 @@ export class LivesView extends LocalizedElement {
               ${this.editingJobId&&this.jobs.find((j:any)=>j.id===this.editingJobId)?.has_documents?html`
                 <small>${this.jobFiles===undefined?tr("Allegati già salvati. Seleziona nuovi file per sostituirli."):this.jobFiles.length?tr("Sostituzione al salvataggio"):tr("Rimozione al salvataggio")}</small>
                 <button type="button" class="btn-secondary" @click=${()=>{this.resetFiles();this.jobFiles=[];}}>${tr("Rimuovi allegati")}</button>`:''}
+              <label style="display:flex;align-items:center;gap:8px">
+                <input type="checkbox" .checked=${!!this.newJob.telegramDelivery}
+                  @change=${(e:Event)=>this.newJob.telegramDelivery=(e.target as HTMLInputElement).checked}>
+                ${tr('Send final report to the authorized private Telegram chat')}
+              </label>
               <textarea placeholder="${tr("Prompt to run (e.g. Send me the daily report)")}" .value=${this.newJob.prompt} @input=${(e: any) => this.newJob.prompt = e.target.value} style="min-height: 60px;"></textarea>
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center;">
                 <label>${tr("From:")}</label>

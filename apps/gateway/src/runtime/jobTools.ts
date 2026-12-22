@@ -186,6 +186,7 @@ toolRegistry.register({
         await query(
             `UPDATE jobs SET
                 name = COALESCE($2, name),
+                report_cron = CASE WHEN $3::text IS NOT NULL AND $12 THEN coalesce(report_cron,cron_expr) ELSE report_cron END,
                 cron_expr = COALESCE($3, cron_expr),
                 prompt = COALESCE($4, prompt),
                 start_date = CASE WHEN $6 THEN $5::timestamptz ELSE start_date END,
@@ -202,7 +203,7 @@ toolRegistry.register({
                 normalizedEndDate ?? null,
                 hasEndDate,
                 input.enabled !== undefined ? Boolean(input.enabled) : null,
-                row.live_id, row.crew_id
+                row.live_id, row.crew_id, !!JSON.parse(process.env.REPORT_GRANTS||'{}')[id]
             ]
         );
 

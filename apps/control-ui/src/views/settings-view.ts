@@ -86,7 +86,21 @@ export class SettingsView extends LocalizedElement {
     .toggle-row input[type="checkbox"] { width: 18px; height: 18px; }
   `,surface];
 
+  @state() private clock?:{selected:string,zone:string,automatic:string,zones:string[]};
+  @state() private choice='auto';
+  @state() private clockBusy=false;
+  @state() private clockNotice='';
+  private async scheduleClock(save=false){
+    this.clockBusy=true;this.clockNotice='';
+    try{
+      const data=await this.ws.request(save?'scheduler.setZone':'scheduler.zone',{zone:this.choice});
+      this.clock=data;this.choice=data.selected;
+      if(save)this.clockNotice=tr('Schedule updated');
+    }catch{this.clockNotice=tr('Unavailable. Check your connection and private gateway token.');}
+    finally{this.clockBusy=false;}
+  }
   async firstUpdated() {
+    void this.scheduleClock();
     await Promise.all([this.loadConfigs(), this.loadSystemGuardrail()]);
   }
 
@@ -177,6 +191,18 @@ export class SettingsView extends LocalizedElement {
         <select id="interface-language" @change=${(event: Event) => setLanguage((event.target as HTMLSelectElement).value)}>
           ${languages.map(([code, name]) => html`<option value=${code} lang=${code} ?selected=${language() === code}>${name}</option>`)}
         </select>
+      </div>
+      <div class="card" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:1.5rem">
+        <div style="flex:1 1 200px"><label for="schedule-zone">${tr('Time zone')}</label>
+          <small>${tr('All scheduled jobs on this gateway')} · ${this.clock?.zone||'…'}</small></div>
+        <select id="schedule-zone" style="max-width:100%" ?disabled=${!this.clock||this.clockBusy}
+          @change=${(e:Event)=>{this.clockNotice='';this.choice=(e.target as HTMLSelectElement).value;}}>
+          <option value="auto" ?selected=${this.choice==='auto'}>${tr('Automatic')} · ${this.clock?.automatic||'…'}</option>
+          ${this.clock?.zones.map(zone=>html`<option value=${zone} ?selected=${zone===this.choice}>${zone}</option>`)}
+        </select>
+        <button class="btn btn-primary" ?disabled=${!this.clock||this.clockBusy}
+          @click=${()=>this.scheduleClock(true)}>${tr('Save')}</button>
+        <small role="status">${this.clockNotice}</small>
       </div>
       <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
         <h2>${tr("AI Connections")}</h2>

@@ -42,3 +42,41 @@ test('same explicit search task, compact catalog vs all assigned schemas',async(
     assert(!loader.getSkill('gmail'));
     assert.equal(disclose(loader.getAll(),'@skill:gmail',true).active.length,1);
 });
+
+test('only linked turns fit into history, never a dangling question after deletion or compaction',()=>{
+    const rows=[
+        {id:'1',role:'user',content:'Old subject?',answer_to:null},
+        {id:'2',role:'assistant',content:'x'.repeat(5000),answer_to:'1'},
+        {id:'3',role:'user',content:'Deleted answer?',answer_to:null},
+        {id:'4',role:'assistant',content:'Unrelated orphan',answer_to:null},
+        {id:'5',role:'user',content:'Capital of Canada?',answer_to:null},
+        {id:'6',role:'assistant',content:'Ottawa',answer_to:'5'},
+    ];
+    const turn=[{role:'user',content:'How many inhabitants does it have?'}];
+    const out=fitRequest({role:'system',content:'policy'},rows,turn,[],1200);
+    assert.deepEqual(out.ids,['5','6']);
+    assert.match(out.messages[0].content,/reference only.*Canada/);
+    assert.equal(out.messages[1].content,'Ottawa');
+    assert.deepEqual(out.input.at(-1),turn[0]);
+    assert.deepEqual(fitRequest({},rows,turn,[],10000).ids,['1','2','5','6']);
+});
+
+test('streamed tool preambles stay internal and interrupted answers remain recoverable',async()=>{
+    const {streamed}=await import('../src/runtime/stream.js');
+    const sent:string[]=[];
+    const emit=(s:string)=>sent.push(s);
+    async function* chunks(mode:string):AsyncGenerator<any>{
+        yield {choices:[{index:0,delta:{content:mode},finish_reason:null}]};
+        if(mode==='partial')return;
+        const tool=mode==='preamble';
+        const delta=tool?{tool_calls:[{index:0,id:'t',function:{name:'lookup',arguments:'{}'}}]}:{};
+        yield {choices:[{index:0,delta,finish_reason:tool?'tool_calls':'stop'}]};
+    }
+    const internal=await streamed(chunks('preamble'),emit,true);
+    assert.equal(internal.message.tool_calls?.length,1);
+    assert.deepEqual(sent,[]);
+    await streamed(chunks('final'),emit,true);
+    assert.deepEqual(sent,['final']);
+    await assert.rejects(streamed(chunks('partial'),emit,true),/Incomplete/);
+    assert.deepEqual(sent,['final','partial']);
+});

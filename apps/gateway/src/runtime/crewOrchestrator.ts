@@ -2,7 +2,7 @@ import { budget, BudgetExceeded } from './observatory.js';
 import { graph, plan, persistReceipt } from './adaptive.js';
 import { randomUUID } from 'node:crypto';
 import { compatible } from './codexAdapter.js';
-import { selectHistory, contextLimit } from './context.js';
+import { selectHistory, contextLimit, turnPolicy, type HistoryRow } from './context.js';
 import { lanes, SessionLanes } from './lanes.js';
 // Copyright (c) 2026 Flavio Cerato
 import OpenAI from 'openai';
@@ -211,26 +211,9 @@ async function getCrewHistory(crewId: string, sessionKey: string) {
          UNION
          (SELECT id,role,content FROM crew_chat_history WHERE crew_id=$1 AND session_key=$2 ORDER BY id DESC LIMIT 100)
          ORDER BY id`,[crewId,sessionKey]);
-    return selectHistory(res.rows,Math.floor(contextLimit()/4)).messages;
-}
-
-function buildCrewContextualUserMessage(history: Array<{ role: string; content: string }>, userMessage: string) {
-    if (!history.length) {
-        return userMessage;
-    }
-
-    const conversation = history.map((entry) => {
-        const label = entry.role === 'assistant' ? 'Crew' : 'User';
-        return `${label}: ${entry.content}`;
-    }).join('\n\n');
-
-    return [
-        'Recent crew conversation context for this session:',
-        conversation,
-        '',
-        'Current user request:',
-        userMessage,
-    ].join('\n');
+    // Link before compaction. Crew history has no per-message deletion.
+    return res.rows.map((row,i,rows):HistoryRow=>({...row,answer_to:
+        row.role==='assistant'&&rows[i-1]?.role==='user'?rows[i-1].id:null}));
 }
 
 async function persistCrewHistory(crewId: string, sessionKey: string, userMessage: string, assistantText: string) {
@@ -360,6 +343,8 @@ async function runMember(
         liveId: member.id,
         sessionKey: memberSessionKey,
         userMessage: message,
+        crewHistory: opts.crewHistory,
+        scheduledTask:opts.scheduledTask,
         channelContext: opts.channelContext,
         onDelta: (delta) => { bufferedDelta += delta; },
         onDone: undefined,
@@ -504,7 +489,7 @@ function extractJsonObject(raw: string) {
     throw new Error('Supervisor did not return valid JSON');
 }
 
-async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], userMessage: string, signal?: AbortSignal, shared?:{remaining:number}): Promise<{ steps: NormalizedSupervisorStep[] }> {
+async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], userMessage: string, history:HistoryRow[], signal?: AbortSignal, shared?:{remaining:number}): Promise<{ steps: NormalizedSupervisorStep[] }> {
     const { client, modelName } = await resolveCrewModelConfig(crew);
     const memberList = members.map((member) => ({
         liveId: member.id,
@@ -519,7 +504,7 @@ async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], u
             {
                 role: 'system',
                 content: [
-                    'You are a crew supervisor.',
+                    'You are a crew supervisor.',turnPolicy,
                     'Return ONLY JSON.',
                     'Choose the best sequence of agents to complete the user request.',
                     `Use at most ${MAX_SUPERVISOR_STEPS} steps.`,
@@ -534,6 +519,7 @@ async function buildSupervisorPlan(crew: CrewRecord, members: LiveCandidate[], u
             {
                 role: 'user',
                 content: JSON.stringify({
+                    referenceHistory:selectHistory(history,Math.floor(contextLimit()/4)).messages,
                     userRequest: userMessage,
                     crew: {
                         id: crew.id,
@@ -579,7 +565,7 @@ async function runSupervisor(crew: CrewRecord, members: LiveCandidate[], opts: R
     let plan: { steps: NormalizedSupervisorStep[] };
     try {
         plan = await lanes.enqueue('plan:' + opts.sessionKey,
-            () => buildSupervisorPlan(crew, members, opts.userMessage, opts.signal, opts.crewBudget), opts.signal);
+            () => buildSupervisorPlan(crew, members, opts.userMessage, opts.crewHistory??[], opts.signal, opts.crewBudget), opts.signal);
     } catch (err: any) {
         if (err instanceof BudgetExceeded || opts.signal?.aborted) throw err;
         logger.warn(`Crew supervisor planning failed for ${crew.id}: ${err.message}. Falling back to router_only.`);
@@ -693,7 +679,7 @@ async function executeCrew(opts: RunCrewOptions): Promise<string> {
         const contextualOpts: RunCrewOptions = {
             ...opts,
             crewBudget:{remaining:budget('crew',opts.crewId)},
-            userMessage: buildCrewContextualUserMessage(history, baseUserMessage),
+            crewHistory: history,
         };
 
         if (members.length === 0) {
@@ -715,7 +701,7 @@ async function executeCrew(opts: RunCrewOptions): Promise<string> {
                 const result = await graph(plan(ids),async (member,inputs,signal)=>{
                     let run='';
                     const text = await runLive({
-                        liveId:member,signal,delegation,crewBudget:contextualOpts.crewBudget,causeId:opts.causeId,
+                        liveId:member,signal,delegation,crewHistory:history,crewBudget:contextualOpts.crewBudget,causeId:opts.causeId,
                         parentCrew:{id:opts.crewId,session:opts.sessionKey},
                         sessionKey:opts.sessionKey+':run-'+randomUUID(),
                         userMessage:inputs.length ? JSON.stringify({task:contextualOpts.userMessage,

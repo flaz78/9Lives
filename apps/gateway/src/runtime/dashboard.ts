@@ -1,3 +1,4 @@
+import {jobRange} from './schedulerZone.js';
 import { cpus, totalmem, freemem } from 'node:os';
 import { readFile, statfs } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -11,15 +12,13 @@ const Matcher = createRequire(import.meta.url)('node-cron/src/time-matcher') as
 
 export function preview(job:{cron_expr:string,start_date?:Date,end_date?:Date}, start:Date) {
     const fields = new Matcher(job.cron_expr).expressions.map(field=>new Set(field.split(',').map(Number)));
-    const end = job.end_date ? new Date(job.end_date) : null;
-    if (end && !end.getHours() && !end.getMinutes() && !end.getSeconds()) end.setHours(23,59,59,999);
+    const {low:from,high}=jobRange(job);
     const days:number[]=[];
     for (let i=0;i<14;i++) {
         const d=new Date(start);
         d.setDate(start.getDate()+i);
         if (!fields[3].has(d.getDate()) || !fields[4].has(d.getMonth()+1) || !fields[5].has(d.getDay())) continue;
-        const low=Math.max(start.getTime(),job.start_date ? new Date(job.start_date).getTime() : 0);
-        const high=end?.getTime() ?? Infinity;
+        const low=Math.max(start.getTime(),from);
         if (new Date(d).setHours(23,59,59,999)<low || d.setHours(0,0,0,0)>high) continue;
         // Walk minutes in epoch order to account for skipped/repeated hours.
         const until=new Date(d).setDate(d.getDate()+1);
@@ -54,7 +53,10 @@ export function sampleSystem(){
 export async function dashboard(calendar:boolean){
     const now=new Date();
     const lives=(await query('SELECT id,name,model_name,model_provider FROM lives ORDER BY name')).rows;
-    const jobs=(await query('SELECT id,name,enabled,live_id,crew_id,cron_expr,start_date,end_date FROM jobs ORDER BY name')).rows;
+    const jobs=(await query(`SELECT j.id,j.name,j.enabled,j.live_id,j.crew_id,j.cron_expr,j.start_date,j.end_date,
+        last.state,last.occurrence,last.failure_reason FROM jobs j LEFT JOIN LATERAL
+        (SELECT state,occurrence,failure_reason FROM harness_occurrences WHERE job_id=j.id
+         ORDER BY occurrence DESC LIMIT 1) last ON true ORDER BY j.name`)).rows;
     return {zone:Intl.DateTimeFormat().resolvedOptions().timeZone,now,
         lives:lives.map(l=>({...l,ref:digest(l.id).slice(0,12)})),
         jobs:jobs.map(j=>{

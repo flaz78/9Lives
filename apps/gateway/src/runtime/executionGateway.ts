@@ -82,12 +82,12 @@ export function evaluate(tool:ToolDefinition,args:any,ctx:ToolContext,policy:Sna
 }
 
 export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, control:Control,
-    load:()=>Promise<Snapshot>, approver?:Approver) {
+    load:()=>Promise<Snapshot>, approver?:Approver, scheduledResearch=false) {
     const blocked = {error:'Action denied',guardrail_blocked:true};
     const before = await load();
     let mode = evaluate(tool,args,ctx,before);
     if (mode==='ask' && (webReads.has(tool.name)||offlineReader(tool.name)) &&
-        await approver?.autoResearch?.()) mode=evaluate(tool,args,ctx,before,true);
+        (scheduledResearch || await approver?.autoResearch?.())) mode=evaluate(tool,args,ctx,before,true);
     if (mode === 'isolation') return {error:'Isolated worker required',guardrail_blocked:true};
     if (mode === 'deny') return blocked;
     const invocation = randomUUID();
@@ -109,7 +109,18 @@ export async function dispatch(tool:ToolDefinition, args:any, ctx:ToolContext, c
     await control.checkpoint('dispatch',invocation);
     let result;
     try {
-        result = offlineReader(tool.name) ? await renderPage(args.url,control.signal) : await tool.handler(ctx,args);
+        for(let attempt=0;;attempt++){
+            try{
+                result=offlineReader(tool.name)?await renderPage(args.url,control.signal):await tool.handler(ctx,args);
+                if(!result?.error||!scheduledResearch||attempt||!(offlineReader(tool.name)||webReads.has(tool.name))||
+                   !/timeout|timed out|HTTP (429|5\d\d)|fetch failed/i.test(String(result.error)))break;
+            }catch(error){
+                if(attempt||!scheduledResearch||control.signal.aborted||!(offlineReader(tool.name)||webReads.has(tool.name))||
+                   !(error instanceof Error)||!/timeout|timed out|HTTP (429|5\d\d)|fetch failed/i.test(error.message))throw error;
+            }
+            await new Promise(resolve=>setTimeout(resolve,1500));
+            control.signal.throwIfAborted();
+        }
     } catch (error) {
         if (control.signal.aborted || (!offlineReader(tool.name) && (tool.sideEffecting !== false || !webReads.has(tool.name)))) throw error;
         result = {error:'Web read failed. Use other available evidence or report the missing information.'};

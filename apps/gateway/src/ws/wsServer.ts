@@ -898,6 +898,18 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
 
         // ── Jobs ────────────────────────────────────────────────────
+        case 'scheduler.zone':
+        case 'scheduler.setZone': {
+            if(!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
+            const {zoneInfo,saveZone}=await import('../runtime/schedulerZone.js');
+            if(req.method==='scheduler.setZone'){
+                await saveZone(req.params.zone);
+                const {reloadJobs}=await import('../runtime/scheduler.js');
+                await reloadJobs(wss);
+            }
+            ok(ws,req.id,zoneInfo());
+            break;
+        }
         case 'job.list': {
             const { liveId, crewId } = req.params;
             const res = liveId
@@ -910,6 +922,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
         }
 
         case 'job.create': {
+            if(!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
             const { id, liveId, crewId, name, cronExpr, prompt, startDate, endDate } = req.params;
             if (!liveId && !crewId) {
                 err(ws, req.id, 'INVALID_PARAMS', 'liveId or crewId required');
@@ -922,9 +935,12 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             if(req.params.attachments!==undefined&&!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
             const documents=await jobUpload(req.params.attachments);
             const jobId = id ?? crypto.randomUUID();
+            const {telegramPin}=await import('../runtime/scheduledTelegram.js');
+            if(req.params.telegramDelivery&&(!liveId||crewId)){err(ws,req.id,'DENIED','Live required');break;}
+            const pin=req.params.telegramDelivery===true?await telegramPin({id:jobId,live_id:liveId,prompt:redactBot(prompt??'')}):null;
             await query(
-                'WITH created AS (INSERT INTO jobs (id, live_id, crew_id, name, cron_expr, prompt, start_date, end_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id) INSERT INTO job_documents(job_id,ciphertext) SELECT id,$9 FROM created WHERE $9::text IS NOT NULL',
-                [jobId, liveId ?? null, crewId ?? null, name ?? '', cronExpr, redactBot(prompt ?? ''), startDate ?? null, endDate ?? null,documents]
+                'WITH created AS (INSERT INTO jobs (id, live_id, crew_id, name, cron_expr, prompt, start_date, end_date, telegram_pin) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10) RETURNING id) INSERT INTO job_documents(job_id,ciphertext) SELECT id,$9 FROM created WHERE $9::text IS NOT NULL',
+                [jobId, liveId ?? null, crewId ?? null, name ?? '', cronExpr, redactBot(prompt ?? ''), startDate ?? null, endDate ?? null,documents,pin]
             );
             // Reload scheduler
             const { reloadJobs } = await import('../runtime/scheduler.js');
@@ -933,6 +949,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             break;
         }
         case 'job.update': {
+            if(!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
             const { id, name, cronExpr, prompt, startDate, endDate, enabled } = req.params;
             if (!id) {
                 err(ws, req.id, 'INVALID_PARAMS', 'id required');
@@ -953,9 +970,21 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 err(ws,req.id,'DENIED','Attachments unavailable for this job');break;
             }
             const documents=await jobUpload(req.params.attachments);
+            const telegram=req.params.telegramDelivery;
+            let pin:string|null=null;
+            if(telegram===true){
+                const row=(await query('SELECT * FROM jobs WHERE id=$1',[id])).rows[0];
+                if(!row?.live_id||row.crew_id||JSON.parse(process.env.REPORT_GRANTS||'{}')[id]){
+                    err(ws,req.id,'DENIED','Telegram unavailable for this job');break;
+                }
+                const {telegramPin}=await import('../runtime/scheduledTelegram.js');
+                pin=await telegramPin({...row,prompt:prompt==null?row.prompt:redactBot(prompt)});
+            }
             const result = await query(
                 `WITH changed AS (UPDATE jobs SET
                     name = COALESCE($2, name),
+                    report_cron = CASE WHEN $3::text IS NOT NULL AND $14 THEN coalesce(report_cron,cron_expr) ELSE report_cron END,
+                    telegram_pin = CASE WHEN $12 THEN $13 ELSE telegram_pin END,
                     cron_expr = COALESCE($3, cron_expr),
                     prompt = COALESCE($4, prompt),
                     start_date = CASE WHEN $6 THEN $5::timestamptz ELSE start_date END,
@@ -975,7 +1004,8 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     hasStartDate,
                     normalizedEndDate,
                     hasEndDate,
-                    enabled !== undefined ? Boolean(enabled) : null,replacing,documents
+                    enabled !== undefined ? Boolean(enabled) : null,replacing,documents,
+                    typeof telegram==='boolean',pin,!!JSON.parse(process.env.REPORT_GRANTS||'{}')[id]
                 ]
             );
             if (result.rowCount === 0) {
@@ -989,6 +1019,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             break;
         }
         case 'job.delete': {
+            if(!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
             const { id } = req.params;
             await query('DELETE FROM jobs WHERE id=$1', [id]);
             const { reloadJobs } = await import('../runtime/scheduler.js');

@@ -19,6 +19,7 @@ const TOKEN_KEY = '9lives_token';
 export class AppRoot extends LocalizedElement {
   @state() private currentView = localStorage.getItem('9lives:last-view')==='chat'?'chat':'home';
   @state() private menu=false;
+  @state() private jobWarning=false;
   @state() private theme=localStorage.getItem('9lives-theme')||'dark';
   @state() private compact=localStorage.getItem('9lives-compact')==='1';
   private media=matchMedia('(prefers-color-scheme: light)');
@@ -37,6 +38,7 @@ export class AppRoot extends LocalizedElement {
   private live='';
   private navigate(view:string,live=''){
     this.live=live;
+    if(view==='calendar')this.jobWarning=false;
     this.currentView=view;
     localStorage.setItem('9lives:last-view',view);
     this.menu=false;
@@ -222,6 +224,9 @@ export class AppRoot extends LocalizedElement {
         this.approvals = [...this.approvals, notice];
         setTimeout(()=>{ this.approvals = this.approvals.filter(a=>a !== notice); },120000);
       });
+      this.ws.on('job.run',({status}:any)=>{
+        if(this.currentView!=='calendar'&&(status==='error'||status==='skipped'))this.jobWarning=true;
+      });
       const client=this.ws;
       client.on('connection.closed',()=>{
         if(this.ws!==client)return;
@@ -299,7 +304,7 @@ export class AppRoot extends LocalizedElement {
         <span class="logo"><img src="logo.png" alt="Logo"/>9Lives</span>
         ${tabs.map(t => html`
           <button class="${this.currentView === t.id ? 'active' : ''}" aria-current=${this.currentView===t.id?'page':'false'} @click=${() => this.navigate(t.id)}>
-            ${t.icon()} ${t.label}
+            ${t.icon()} ${t.label}${t.id==='calendar'&&this.jobWarning?html`<strong role="alert" title=${tr('Check configuration')}> ⚠</strong>`:''}
           </button>
         `)}
         <div class="spacer"></div>

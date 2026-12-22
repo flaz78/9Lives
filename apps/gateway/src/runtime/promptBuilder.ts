@@ -10,7 +10,7 @@ export class PromptBuilder {
     constructor(private bootstrapDir: string) { }
 
     async buildSystemPrompt(live: LiveDefinition, skills: SkillDefinition[], guardrail?: GuardrailDefinition) {
-        let prompt = `Current Time: ${new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}\n\n`;
+        let prompt = `Current Time: ${new Date().toLocaleString('it-IT', { timeZoneName: 'short' })}\n\n`;
 
         // 1. Bootstrap files
         try {

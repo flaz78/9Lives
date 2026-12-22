@@ -1,0 +1,10 @@
+# Linux hosts that expose their IANA time zone in /etc/timezone.
+services:
+  gateway:
+    volumes:
+      - type: bind
+        source: /etc/timezone
+        target: /run/9lives-host-timezone
+        read_only: true
+        bind:
+          create_host_path: false

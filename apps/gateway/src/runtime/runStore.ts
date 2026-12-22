@@ -1,3 +1,4 @@
+import {wallSlot} from './schedulerZone.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { query } from '../storage/pg/pool.js';
 
@@ -66,6 +67,21 @@ export async function finish(id: string, state: 'completed'|'failed'|'cancelled'
     return result.rows[0]?.state;
 }
 
+// Only release an interrupted slot if there is evidence that no external action started.
+export async function reconcileSchedules(){
+    await query(`UPDATE harness_occurrences o SET state='done',failure_reason=NULL
+        WHERE state='ambiguous' AND EXISTS (SELECT FROM scheduled_delivery d
+            WHERE d.occurrence_id=o.id AND d.accepted_at IS NOT NULL)`);
+    await query(`UPDATE harness_occurrences o SET state='failed',failure_reason=coalesce(failure_reason,'interrupted')
+        WHERE state='ambiguous'
+          AND NOT EXISTS (SELECT FROM scheduled_delivery d WHERE d.occurrence_id=o.id)
+          AND EXISTS (SELECT FROM harness_runs r WHERE r.cause_id=o.id AND r.phase IN ('interrupted','model','new'))
+          AND NOT EXISTS (SELECT FROM harness_runs r WHERE r.cause_id=o.id AND
+              (r.state IN ('queued','running','completed') OR r.crew_ref IS NOT NULL OR r.phase IN ('ambiguous','dispatch','returned')
+               OR EXISTS (SELECT FROM harness_tools t WHERE t.run_id=r.id)
+               OR EXISTS (SELECT FROM harness_events e WHERE e.run_id=r.id AND e.phase='dispatch')))`);
+}
+
 export async function recover() {
     await query("UPDATE harness_approvals SET status='expired' WHERE status IN ('pending','approved') AND expires_at<=now()");
     await query(`UPDATE harness_runs SET ${advance},
@@ -73,6 +89,7 @@ export async function recover() {
         phase=CASE WHEN phase IN ('dispatch','returned') AND NOT ${researchOnly} THEN 'ambiguous' ELSE 'interrupted' END
         WHERE state IN ('queued','running') AND lease_until<=now()`);
     await query("UPDATE harness_occurrences SET state='ambiguous' WHERE state='active' AND lease_until<=now()");
+    await reconcileSchedules();
     await query("DELETE FROM harness_runs WHERE NOT archived AND state IN ('failed','completed','cancelled') AND updated_at < now()-interval '30 days'");
 }
 
@@ -88,29 +105,44 @@ export function heartbeat(id: string, abort: AbortController, job = false) {
 export async function scheduled(job: string, instant: Date, execute: (id:string, signal:AbortSignal)=>Promise<void>, report=false) {
     const id = randomUUID();
 
-    const claim = await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state)
-        VALUES ($1,$2,$3,'active') ON CONFLICT DO NOTHING`, [id,job,instant]);
+    const claim = await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state,wall_slot)
+        VALUES ($1,$2,$3,'active',$4) ON CONFLICT DO NOTHING`, [id,job,instant,wallSlot(instant)]);
     if (!claim.rowCount) {
-        await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state)
-            VALUES ($1,$2,$3,'skipped') ON CONFLICT DO NOTHING`, [id,job,instant]);
+        await query(`INSERT INTO harness_occurrences(id,job_id,occurrence,state,wall_slot,failure_reason)
+            VALUES ($1,$2,$3,'skipped',$4,'locked') ON CONFLICT DO NOTHING`, [id,job,instant,wallSlot(instant)]);
         return false;
     }
     const controller = new AbortController();
     const timer = heartbeat(id,controller,true);
-    let status = 'ambiguous';
+    let status = 'ambiguous', reason:string|null=null;
     try {
         await execute(id, controller.signal);
         controller.signal.throwIfAborted();
         status = 'done';
         return true;
+    } catch(error){
+        reason=error instanceof ScheduleError?error.code:'execution';
+        throw error;
     } finally {
         clearInterval(timer);
+        // A missing receipt after dispatch needs review. Pure research can safely run at the next slot.
         await query(`UPDATE harness_occurrences SET state=CASE
-            WHEN $2='ambiguous' AND EXISTS (SELECT FROM scheduled_delivery WHERE occurrence_id=$1 AND accepted_at IS NOT NULL) THEN 'done'
-            WHEN $3 AND $2='ambiguous' AND NOT EXISTS (SELECT FROM scheduled_delivery WHERE occurrence_id=$1)
-            AND EXISTS (SELECT FROM harness_runs WHERE cause_id=$1 AND state='failed' AND phase='model')
-            AND NOT EXISTS (SELECT FROM harness_runs WHERE cause_id=$1 AND (phase IN ('dispatch','returned','ambiguous') OR crew_ref IS NOT NULL))
-            THEN 'failed' ELSE $2 END WHERE id=$1 AND state='active'`,[id,status,report]);
+            WHEN EXISTS (SELECT FROM scheduled_delivery WHERE occurrence_id=$1 AND accepted_at IS NOT NULL) THEN 'done'
+            WHEN EXISTS (SELECT FROM scheduled_delivery WHERE occurrence_id=$1) THEN 'ambiguous'
+            WHEN $2='done' THEN 'done'
+            WHEN NOT EXISTS (SELECT FROM harness_runs r WHERE r.cause_id=$1 AND
+                (r.crew_ref IS NOT NULL OR r.phase='ambiguous' OR r.state IN ('queued','running') OR
+                EXISTS(SELECT FROM harness_events e LEFT JOIN harness_tools t ON t.invocation=e.invocation AND t.run_id=e.run_id
+                    WHERE e.run_id=r.id AND e.phase='dispatch' AND
+                    (t.tool IS NULL OR t.tool NOT IN ('searxng.search','browser.extractText','reddit.search','browser.offlineRead')))))
+            THEN 'failed' ELSE 'ambiguous' END, failure_reason=$3
+            WHERE id=$1 AND state='active'`,[id,status,reason]);
+    }
+}
+
+export class ScheduleError extends Error {
+    constructor(public code:'authorization'|'blocked'|'research'|'delivery'|'empty'|'configuration'|'changed'|'timeout'|'report'){
+        super(code);
     }
 }
 
