@@ -4,7 +4,7 @@
 
 # 9Lives V2
 
-[Observatory](#observatory) · [Quick start](#quick-start) · [Upgrading](#upgrading-an-existing-installation) · [Compatibility](docs/harness/COMPATIBILITY.md)
+[Chat and memory](#memory) · [Python sandbox](docs/chat-memory.md#python-sandbox) · [Observatory](#observatory) · [Quick start](#quick-start) · [Upgrading](#upgrading-an-existing-installation) · [Compatibility](docs/harness/COMPATIBILITY.md)
 
 🚀 **Personal AI agents, under your control.**
 
@@ -20,6 +20,15 @@ Run your agents on:
 Create **Lives (agents)**, give them **Skills (tools)**, and orchestrate them with **Crews**.
 
 ---
+
+## Chat, memory and coding
+
+- Open **Storico** in Chat to switch, rename or delete conversations. On phones the history panel slides over the chat.
+- Leave a web chat while a Live works. Return to the same conversation to see progress, a saved answer or an interruption notice.
+- Search messages across devices in **Memory** and review the scope before confirming a deletion.
+- Download generated HTML and Python files. Enable the optional Python service to run scripts manually.
+
+See the [user and deployment guide](docs/chat-memory.md) and [guida in italiano](docs/harness/UX_REDESIGN.md#chat-e-memoria).
 
 ## What's new in V2.3
 
@@ -129,6 +138,8 @@ support the requested reasoning effort.
 
 Back up PostgreSQL, the workspace, data, Compose overrides and encryption keys. Preserve the existing database volume and master key. Check for active runs and pending approvals before restarting. The gateway applies database migrations at startup, including [019_run_controls.sql](apps/gateway/src/storage/pg/migrations/019_run_controls.sql) and [020_scheduled_delivery.sql](apps/gateway/src/storage/pg/migrations/020_scheduled_delivery.sql).
 
+The current release also applies [021](apps/gateway/src/storage/pg/migrations/021_job_documents.sql) for job documents and [099–101](docs/chat-memory.md#upgrade-and-rollback) for chat titles, pending questions and answer links. Keep your existing Compose overrides when enabling Python.
+
 For a standard source build on a clean main branch, run the following from the repository root. If an override pins a custom gateway image, review that override first and keep the previous image for rollback.
 
 ```bash
@@ -185,7 +196,9 @@ A **Lane** defines how work is executed.
 
 ## Memory
 
-Each Live maintains its own contextual memory.
+Select a Live to browse web chats and manual runs from all devices connected to this gateway. The model uses history from the current session. Starting a new chat creates a separate context.
+
+**Clear agent memory** deletes every conversation record for that Live, including private channels and messages outside the current filter. Check the message count before confirming. See [deletion and retention](docs/chat-memory.md#deletion-and-retention).
 
 ---
 

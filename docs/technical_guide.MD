@@ -432,7 +432,8 @@ Sections:
 
 | Section | Purpose |
 |---------|---------|
-| Chat | talk directly to a Live |
+| Chat | manage Live conversations, follow pending turns, download source files and optionally run Python |
+| Memory | search a Live’s saved messages across devices, inspect private activity counts and confirm deletions |
 | Lives | create, edit, delete, and trigger agents |
 | Crews | create and orchestrate multi-agent groups |
 | Connectors | configure integrations |
@@ -446,13 +447,17 @@ Main WebSocket methods include:
 - `live.trigger`
 - `crew.list/create/update/delete`
 - `crew.trigger`
-- `chat.send`
+- `chat.send`, `chat.active`, `chat.history`, `chat.sessions`, `chat.rename`, `chat.clear`
+- `memory.read`, `memory.previewDelete`, `memory.confirmDelete` (private gateway token required)
+- `connection.ping`, `coding.python` (the latter needs the [Python service](chat-memory.md#python-sandbox))
 - `job.list/create/update/delete`
 - `creds.set/list/get/test`
 - `llm_config.list/create/delete`
 - `skills.list`
 
 ---
+
+The gateway saves a web question before acknowledging the send. A successful turn updates the question and inserts its linked answer in one SQL statement. Pending and interrupted questions remain visible in history and are excluded from model context. See [chat persistence and recovery](chat-memory.md).
 
 ## Communication Channels
 

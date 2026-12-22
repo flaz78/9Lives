@@ -4,3 +4,9 @@
 **/dist
 data/
 .env
+
+# Local deployment staging, UI fixtures and the disposable PGlite installation
+/.chat-deploy/
+/.chat-test-build/
+/.memory-release/
+/.memory-test/

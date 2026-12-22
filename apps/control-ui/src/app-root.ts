@@ -17,7 +17,7 @@ const TOKEN_KEY = '9lives_token';
 
 @customElement('app-root')
 export class AppRoot extends LocalizedElement {
-  @state() private currentView = 'home';
+  @state() private currentView = localStorage.getItem('9lives:last-view')==='chat'?'chat':'home';
   @state() private menu=false;
   @state() private theme=localStorage.getItem('9lives-theme')||'dark';
   @state() private compact=localStorage.getItem('9lives-compact')==='1';
@@ -27,6 +27,10 @@ export class AppRoot extends LocalizedElement {
     this.toggleAttribute('compact',this.compact);
   };
   disconnectedCallback(){
+    clearTimeout(this.retry);
+    document.removeEventListener('visibilitychange',this.wake);
+    window.removeEventListener('online',this.wake);
+    window.removeEventListener('pageshow',this.wake);
     this.media.removeEventListener('change',this.sync);
     super.disconnectedCallback();
   }
@@ -34,6 +38,7 @@ export class AppRoot extends LocalizedElement {
   private navigate(view:string,live=''){
     this.live=live;
     this.currentView=view;
+    localStorage.setItem('9lives:last-view',view);
     this.menu=false;
     void this.updateComplete.then(()=>{
       const main=this.shadowRoot?.querySelector('main');
@@ -168,14 +173,37 @@ export class AppRoot extends LocalizedElement {
   connectedCallback() {
     super.connectedCallback();
     this.sync();this.media.addEventListener('change',this.sync);
+    document.addEventListener('visibilitychange',this.wake);
+    window.addEventListener('online',this.wake);
+    window.addEventListener('pageshow',this.wake);
     const saved = localStorage.getItem(TOKEN_KEY);
+    this.restoring=!!saved;
     if (saved) {
       this.tokenInput = saved;
       this.doConnect(saved);
     }
   }
 
+  private retry=0;
+  private delay=1000;
+  @state() private restoring=false;
+  private reconnect=()=>{
+    clearTimeout(this.retry);
+    this.restoring=true;
+    this.retry=window.setTimeout(()=>this.doConnect(this.tokenInput),this.delay);
+    this.delay=Math.min(15000,this.delay*2);
+  };
+  private wake=()=>{
+    if(document.hidden||this.connecting)return;
+    if(this.restoring){void this.doConnect(this.tokenInput);return;}
+    if(!this.connected)return;
+    const client=this.ws;
+    const timer=setTimeout(()=>client.close(),5000);
+    client.request('connection.ping').catch(()=>client.close()).finally(()=>clearTimeout(timer));
+  };
   async doConnect(token: string) {
+    if(this.connecting||this.connected)return;
+    clearTimeout(this.retry);
     const sanitizedToken = token.trim();
     if (!sanitizedToken) {
       this.connError = tr("Empty token.");
@@ -197,19 +225,27 @@ export class AppRoot extends LocalizedElement {
       const client=this.ws;
       client.on('connection.closed',()=>{
         if(this.ws!==client)return;
-        this.connected=false;this.approvals=[];this.connError=tr("Disconnected. Reconnect to check run status.");
+        this.live='';
+        this.connected=false;
+        this.approvals=[];
+        this.reconnect();
       });
-      this.connected = true;
+      this.delay=1000;this.restoring=false;this.connected = true;
     } catch (e: any) {
       const msg = typeof e === 'string' ? e : tr("Connection failed. Check token/network.");
       this.connError = `${msg} (WS: ${wsUrl})`;
       this.connected = false;
+      if(msg.startsWith('Auth failed:')){
+        localStorage.removeItem(TOKEN_KEY);
+        this.restoring=false;
+      }else if(this.restoring)this.reconnect();
     } finally {
       this.connecting = false;
     }
   }
 
   render() {
+    if(this.restoring)return html`<div class="login"><p role="status">Riconnessione a 9Lives…</p></div>`;
     if (!this.connected) return this.renderLogin();
     return this.renderShell();
   }

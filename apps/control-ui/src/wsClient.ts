@@ -15,6 +15,8 @@ export class WsClient {
     private connectResolve: (() => void) | null = null;
     private connectReject: ((e: any) => void) | null = null;
 
+    close() { this.ws?.close(); }
+
     constructor(private url: string) { }
 
     connect(token: string, deviceName: string): Promise<void> {
@@ -23,6 +25,10 @@ export class WsClient {
             this.connectReject = reject;
 
             this.ws = new WebSocket(this.url);
+            const timer=setTimeout(()=>this.close(),12000);
+            const accept=this.connectResolve, fail=this.connectReject;
+            this.connectResolve=()=>{clearTimeout(timer);accept?.();};
+            this.connectReject=e=>{clearTimeout(timer);fail?.(e);};
 
             this.ws.onopen = () => {
                 // Send the connect frame — wait for server's 'res id=init' to resolve
@@ -85,6 +91,12 @@ export class WsClient {
         }
 
         if (frame.type === 'event') {
+            if(frame.event==='memory.changed'){
+                const {liveId,affected}=frame.payload as {liveId:string,affected:string[]|null};
+                for(const [id,item] of this.originals){
+                    if(item.liveId===liveId&&(!affected||affected.includes(item.sessionKey)))this.originals.delete(id);
+                }
+            }
             if(frame.event==='run.started'){
                 const {requestId,id}=frame.payload as any;
                 const original=this.originals.get(requestId);

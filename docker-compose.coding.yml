@@ -1,0 +1,25 @@
+services:
+  gateway:
+    volumes:
+      - coding_socket:/run/coding:ro
+    depends_on:
+      - coding
+  coding:
+    image: python:3.12-alpine
+    command: ["python", "-IB", "/runner.py"]
+    network_mode: none
+    read_only: true
+    restart: unless-stopped
+    mem_limit: 160m
+    cpus: 0.75
+    pids_limit: 12
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=8m,noexec,nosuid,nodev
+    volumes:
+      - coding_socket:/run/coding
+      - ./tools/coding.py:/runner.py:ro
+volumes:
+  coding_socket:

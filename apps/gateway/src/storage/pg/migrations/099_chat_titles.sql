@@ -1,0 +1,1 @@
+ALTER TABLE chat_history ADD COLUMN IF NOT EXISTS chat_title TEXT;

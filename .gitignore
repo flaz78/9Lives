@@ -63,3 +63,9 @@ __pycache__/
 **/[Hh][Aa][Nn][Dd][Oo][Ff][Ff]/
 *[Hh][Aa][Nn][Dd][Oo][Ff][Ff]*.json
 *[Hh][Aa][Nn][Dd][Oo][Ff][Ff]*.md
+
+# Local deployment staging, UI fixtures and the disposable PGlite installation
+/.chat-deploy/
+/.chat-test-build/
+/.memory-release/
+/.memory-test/

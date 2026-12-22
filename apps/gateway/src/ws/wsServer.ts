@@ -10,11 +10,14 @@ import cron from 'node-cron';
 import { logger } from '../util/logger.js';
 import { reasoningOptions, reasoningParams } from '../runtime/reasoning.js';
 import type { Frame, RequestFrame } from '@9lives/shared';
-import { query } from '../storage/pg/pool.js';
+import { pool,query } from '../storage/pg/pool.js';
+import {planDeletion,applyDeletion,type MemoryPlan} from '../runtime/memoryExplorer.js';
 import { encrypt, decrypt } from '../util/crypto.js';
 import { listLlmModels } from '../runtime/llmModelCatalog.js';
 
 // In-memory session store  
+const deletionPlans=new WeakMap<WebSocket,{plan:MemoryPlan,principal:string,token:string,until:number}>();
+const activeChats = new Set<string>();
 const sessions = new Map<WebSocket, { deviceId: string; deviceName: string; authed: boolean }>();
 
 const principals = new WeakMap<WebSocket,string>();
@@ -157,6 +160,55 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             await query(`INSERT INTO live_avatars VALUES ($1,$2,$3,$4)
               ON CONFLICT(live_id) DO UPDATE SET preset=$2,palette=$3,accessory=$4`,[liveId,preset,palette,accessory]);
             ok(ws,req.id,{saved:true}); break;
+        }
+        case 'memory.previewDelete':
+        case 'memory.confirmDelete': {
+            const principal=principals.get(ws);
+            if(!principal){err(ws,req.id,'DENIED','Private token required');break;}
+            const saved=deletionPlans.get(ws);
+            deletionPlans.delete(ws);
+            try{
+                if(req.method==='memory.previewDelete'){
+                    const {liveId,mode,ids}=req.params;
+                    const plan=await planDeletion(query,{liveId,mode,ids},key=>activeChats.has(JSON.stringify([liveId,key])));
+                    const token=crypto.randomUUID();
+                    deletionPlans.set(ws,{principal,token,plan,until:Date.now()+90000});
+                    ok(ws,req.id,{token,count:plan.versions.length,restricted:plan.restricted});
+                    break;
+                }
+                if(!saved||saved.principal!==principal||saved.token!==req.params.token||Date.now()>saved.until)
+                    throw Error('Expired');
+                const {plan}=saved;
+                const {liveId}=plan.request;
+                const client=await pool.connect();
+                let keys:string[];
+                try{
+                    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+                    keys=await applyDeletion((sql,params)=>client.query(sql,params),plan,
+                        key=>activeChats.has(JSON.stringify([liveId,key])));
+                    await client.query('COMMIT');
+                }catch(e){
+                    await client.query('ROLLBACK');
+                    throw e;
+                }finally{client.release();}
+                for(const key of keys)forgetDocuments(key);
+                ok(ws,req.id,{deleted:plan.versions.length});
+                event(wss,'memory.changed',{liveId,
+                    // A full wipe must never broadcast identifiers of private channels.
+                    affected:plan.request.mode==='all'?null:keys});
+            }catch(e){
+                err(ws,req.id,e instanceof Error&&e.message==='Active session'?'BUSY':'STALE','Refresh memory');
+            }
+            break;
+        }
+        case 'memory.read': {
+            if(!principals.has(ws)){err(ws,req.id,'DENIED','Private token required');break;}
+            const {readMemory}=await import('../runtime/memoryExplorer.js');
+            const {liveId,source,search,before}=req.params;
+            const memory=await readMemory(query,{liveId,source,search,before},key=>
+                activeChats.has(JSON.stringify([liveId,key])));
+            ok(ws,req.id,memory);
+            break;
         }
         case 'dashboard.read':
         case 'system.read': {
@@ -1036,10 +1088,23 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                     channelContext = { attachments: savedAttachments };
                 }
             }
-            ok(ws,req.id,{sessionKey:sKey});
-
-            const { runLive } = await import('../runtime/orchestrator.js');
-            runLive({
+            const chatId=JSON.stringify([liveId,sKey]);
+            if(activeChats.has(chatId)){err(ws,req.id,'BUSY','Chat in progress');break;}
+            activeChats.add(chatId);
+            let pendingMessageId:string|undefined;
+            let partial='';
+            const startedAt=Date.now();
+            try {
+                const {runLive}=await import('../runtime/orchestrator.js');
+                if(sKey.startsWith('ui:'+liveId+':')){
+                    const saved=await query(`INSERT INTO chat_history(live_id,session_key,role,content,turn_state)
+                        VALUES($1,$2,'user',$3,'pending') RETURNING id`,
+                        [liveId,sKey,message||'[Allegati]']);
+                    pendingMessageId=saved.rows[0].id;
+                }
+                ok(ws,req.id,{sessionKey:sKey});
+                void runLive({
+                pendingMessageId,
                 replayTicket: typeof req.params.replayTicket === 'string' &&
                     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.replayTicket)
                     ? req.params.replayTicket : undefined,
@@ -1049,13 +1114,69 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 sessionKey: sKey,
                 userMessage: message || '',
                 channelContext,
-                onDelta: (delta) => send(ws, { type: 'event', event: 'chat.delta', payload: { sessionKey: sKey, delta } }),
-                onDone: (text) => send(ws, { type: 'event', event: 'chat.final', payload: { sessionKey: sKey, text } }),
-                onError: (e) => send(ws, { type: 'event', event: 'chat.error', payload: { sessionKey: sKey, message: e.message } }),
-            }).catch(() => { });
+                onDelta: (delta) => {
+                    partial+=delta;
+                    send(ws,{type:'event',event:'chat.delta',payload:{sessionKey:sKey,delta}});
+                },
+                }).then(text=>{
+                    activeChats.delete(chatId);
+                    send(ws,{type:'event',event:'chat.final',payload:{sessionKey:sKey,text}});
+                },async error=>{
+                    const state=error.message==='aborted'&&Date.now()-startedAt>=900000?'timeout':'interrupted';
+                    if(pendingMessageId){
+                        await query(`UPDATE chat_history SET turn_state=$2,partial_answer=$3
+                            WHERE id=$1 AND turn_state='pending'`,[pendingMessageId,state,partial||null])
+                            .catch(()=>logger.warn('Unable to record interrupted chat'));
+                    }
+                    activeChats.delete(chatId);
+                    send(ws,{type:'event',event:'chat.error',payload:{sessionKey:sKey,message:error.message}});
+                });
+            }catch(error){
+                activeChats.delete(chatId);
+                throw error;
+            }
             break;
         }
 
+        case 'coding.python': {
+            const {executePython}=await import('../runtime/coding.js');
+            ok(ws,req.id,await executePython(req.params.code));
+            break;
+        }
+        case 'connection.ping':
+            ok(ws,req.id,true);
+            break;
+        case 'chat.sessions':
+        case 'chat.rename': {
+            const {liveId,sessionKey,title}=req.params;
+            if(typeof liveId!=='string'||!liveId) {err(ws,req.id,'INVALID_PARAMS','Live required');break;}
+            const prefix='ui:'+liveId+':';
+            if(req.method==='chat.rename'){
+                if(typeof sessionKey!=='string'||!sessionKey.startsWith(prefix)||/:run-/i.test(sessionKey)||
+                    typeof title!=='string'||!title.trim()||title.trim().length>100){
+                    err(ws,req.id,'INVALID_PARAMS','Invalid session or title');break;
+                }
+                const updated=await query(`UPDATE chat_history SET chat_title=$3 WHERE id=(
+                    SELECT min(id) FROM chat_history WHERE live_id=$1 AND session_key=$2)`,
+                    [liveId,sessionKey,title.trim()]);
+                ok(ws,req.id,!!updated.rowCount);
+                break;
+            }
+            const result=await query(`SELECT DISTINCT ON (session_key) session_key AS "sessionKey",
+                coalesce(chat_title,nullif(left(trim(content),70),''),'Chat') AS title,
+                first_value(turn_state) OVER (PARTITION BY session_key ORDER BY id DESC) AS status,
+                max(created_at) OVER (PARTITION BY session_key) AS updated
+                FROM chat_history WHERE live_id=$1 AND starts_with(session_key,$2)
+                AND session_key !~* ':run-' ORDER BY session_key,id`,[liveId,prefix]);
+            for(const row of result.rows){
+                if(row.status==='pending'&&!activeChats.has(JSON.stringify([liveId,row.sessionKey])))row.status='interrupted';
+            }
+            ok(ws,req.id,result.rows.sort((a,b)=>+new Date(b.updated)-+new Date(a.updated)));
+            break;
+        }
+        case 'chat.active':
+            ok(ws,req.id,activeChats.has(JSON.stringify([req.params.liveId,req.params.sessionKey])));
+            break;
         case 'chat.history': {
             const { liveId, sessionKey, limit } = req.params;
             if (!liveId) { err(ws, req.id, 'INVALID_PARAMS', 'liveId required'); break; }
@@ -1065,14 +1186,17 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 break;
             }
             const result = await query(
-                `SELECT role, content, session_key AS "sessionKey", created_at AS "createdAt"
+                `SELECT id, role, content, turn_state AS status, partial_answer AS partial, session_key AS "sessionKey", created_at AS "createdAt"
                  FROM chat_history
                  WHERE live_id = $1
-                   AND session_key = $2
+                   AND session_key = $2 AND ($4::bigint IS NULL OR id<$4)
                  ORDER BY created_at DESC, id DESC
                  LIMIT $3`,
-                [liveId, sKey, Math.min(Math.max(Number(limit) || 20, 1), 50)]
+                [liveId, sKey, Math.min(Math.max(Number(limit) || 20, 1), 50),req.params.before??null]
             );
+            if(!activeChats.has(JSON.stringify([liveId,sKey]))){
+                for(const row of result.rows)if(row.status==='pending')row.status='interrupted';
+            }
             ok(ws, req.id, result.rows.reverse());
             break;
         }
@@ -1085,6 +1209,7 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
                 err(ws,req.id,'INVALID_PARAMS','Reserved session namespace');
                 break;
             }
+            if(activeChats.has(JSON.stringify([liveId,sKey]))){err(ws,req.id,'BUSY','Chat in progress');break;}
             await query(
                 'DELETE FROM chat_history WHERE live_id = $1 AND session_key = $2',
                 [liveId, sKey]
@@ -1098,12 +1223,3 @@ async function dispatch(ws: WebSocket, wss: WebSocketServer, req: RequestFrame) 
             err(ws, req.id, 'METHOD_NOT_FOUND', `Unknown method: ${req.method}`);
     }
 }
-
-
-
-
-
-
-
-
-

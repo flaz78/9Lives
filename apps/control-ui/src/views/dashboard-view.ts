@@ -5,6 +5,12 @@ import {html,css} from 'lit';
 import {customElement,state,property} from 'lit/decorators.js';
 import type {WsClient} from '../wsClient.js';
 
+type MemorySummary={source:string,messages:number,sessions:number,latest:string};
+type MemoryRow={id:string,paired?:boolean,source:string,createdAt:string,role?:string,content?:string,partial?:string,status?:string,title?:string,messages?:number};
+const sourceLabel=(key:string)=>({
+  chat:tr('Chat'),manual:tr('Manual runs'),cron:tr('Scheduled jobs'),telegram:'Telegram',whatsapp:'WhatsApp',
+  private:tr('Other activity')
+} as Record<string,string>)[key]||tr('All readable messages');
 type Live={id:string,name:string,ref:string,model_name:string,model_provider:string};
 type Job={id:string,name:string,days:number[],enabled:boolean,invalid?:boolean,cron_expr:string,live_id:string,crew_id:string};
 type Run={pending:number,live_ref:string,state:string,ms:string};
@@ -19,7 +25,77 @@ export class Dashboard extends LocalizedElement {
  @state() private data?:Snapshot;
  @state() private stats?:Stats;
  @state() private runs:Run[]=[];
- @state() private history:{createdAt:string,role:string,content:string}[]=[];
+ @state() private history:MemoryRow[]=[];
+ @state() private summary:MemorySummary[]=[];
+ @state() private source='';
+ @state() private next='';
+ @state() private checked=new Set<string>();
+ @state() private deleting=false;
+ @state() private notice='';
+ private toggleMessage(id:string){
+   const next=new Set(this.checked);
+   if(next.has(id))next.delete(id);else next.add(id);
+   this.checked=next;
+ }
+ private async removeMemory(mode:'selected'|'pair'|'all',ids:string[]){
+   if(this.busy||this.deleting||!this.selected)return;
+   const liveId=this.selected;
+   const name=this.data?.lives.find(l=>l.id===liveId)?.name||liveId;
+   const version=this.version;
+   this.deleting=true;this.notice='';
+   try{
+     const preview=await this.ws.request('memory.previewDelete',{liveId,mode,ids});
+     if(!this.isConnected||this.version!==version||this.page!=='memory'||this.selected!==liveId)return;
+     const action=mode==='all'?tr('Clear all agent memory, ignoring filters?'):
+       mode==='pair'?tr('Delete question and answer?'):tr('Delete these messages?');
+     const warning=preview.restricted?'\n'+tr('Includes private channel messages')+' ('+preview.restricted+')':'';
+     if(!confirm(action+'\n'+name+' · '+preview.count+' '+tr('messages')+warning+'\n'+tr('This cannot be undone.')))return;
+     const result=await this.ws.request('memory.confirmDelete',{token:preview.token});
+     if(this.page!=='memory'||this.selected!==liveId)return;
+     this.checked=new Set();
+     if(mode==='all'){this.filter=this.source='';this.summary=[];}
+     await this.readMemory();
+     if(this.selected===liveId)this.notice=tr('Messages deleted')+' · '+result.deleted;
+   }catch(e:any){
+     if(this.selected===liveId)this.notice=e?.code==='BUSY'?tr('Session in progress. Try again later.'):tr('Deletion not confirmed. Refresh and retry.');
+   }finally{this.deleting=false;}
+ }
+ private changed=({liveId}:{liveId:string})=>{
+   if(this.page==='memory'&&this.selected===liveId&&!this.deleting)void this.readMemory();
+ };
+
+ private debounce=0;
+ private get restricted(){return !!this.source&&!['chat','manual'].includes(this.source);}
+ private async readMemory(more=false){
+   clearTimeout(this.debounce);
+   const v=++this.version;
+   this.busy=true;this.error='';
+   if(!more){this.history=[];this.next='';this.checked=new Set();this.notice='';}
+   try{
+     if(!this.selected)return;
+     const data=await this.ws.request('memory.read',{liveId:this.selected,source:this.source,
+       search:this.restricted?'':this.filter,before:more?this.next:undefined});
+     if(v!==this.version)return;
+     this.summary=data.summary;
+     this.history=more?[...this.history,...data.rows]:data.rows;
+     this.next=data.next;
+   }catch{if(v===this.version)this.error=tr("Unavailable. Check your connection and private gateway token.");}
+   finally{if(v===this.version)this.busy=false;}
+ }
+ private search(value:string){
+   this.checked=new Set();this.notice='';this.filter=value;this.busy=true;this.next='';this.history=[];this.version++;
+   clearTimeout(this.debounce);
+   this.debounce=window.setTimeout(()=>void this.readMemory(),250);
+ }
+ connectedCallback(){
+   super.connectedCallback();
+   this.ws?.on('memory.changed',this.changed);
+ }
+ disconnectedCallback(){
+   this.ws?.off('memory.changed',this.changed);
+   clearTimeout(this.debounce);this.version++;
+   super.disconnectedCallback();
+ }
  @state() private selected='';
  @state() private filter='';
  @state() private day='';
@@ -60,15 +136,27 @@ export class Dashboard extends LocalizedElement {
  .bars [data-state=completed]{background:#68dabb}.bars [data-state=failed]{background:#fb9098}
  .week{grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
  .week button{padding:9px 2px}
+ .memory-tools{justify-content:flex-start;margin:14px 0}
+ .memory-tools input{flex:1 1 200px}
+ .sources{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+ .sources button{text-align:left;flex:1 1 135px}
+ .sources small{display:block;margin-top:3px}
+ .deletion{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+ .deletion button{font-size:13px;padding:8px 12px}
+ .deletion .danger{border-color:#c66b79;color:#ffb6c1}
+ .deletion label{display:flex;align-items:center;gap:7px;letter-spacing:0;font:inherit;min-height:44px;cursor:pointer}
+ .deletion input{width:20px;height:20px}
+ .deletion button:disabled{opacity:.5;cursor:default}
  .item{border-bottom:1px solid #30364b;padding:15px 0;white-space:pre-wrap}
  meter{width:100%;height:13px;margin-top:14px}
  @media(max-width:740px){.metrics{grid-template-columns:1fr 1fr}.grid{gap:9px}article,.panel{padding:14px}article b{font-size:21px}.week small{font-size:11px}}
  `,surface];
 
  protected updated(changes:Map<string,unknown>){
-   if(changes.has('page')){this.data=undefined;this.stats=undefined;this.day=this.selected=this.filter='';void this.load();}
+   if(changes.has('page')){this.data=undefined;this.stats=undefined;this.checked=new Set();this.notice='';this.summary=[];this.day=this.selected=this.filter=this.source=this.next='';void this.load();}
  }
  private async load(){
+   clearTimeout(this.debounce);
    const v=++this.version;
    this.busy=true;this.error='';this.history=[];
    try{
@@ -85,11 +173,10 @@ export class Dashboard extends LocalizedElement {
        const rows=await this.ws.request('observatory.read',{});
        if(v===this.version)this.runs=rows;
      }
-     if(this.page==='memory' && this.selected){
-       const sessionKey=localStorage.getItem('9lives:chat-session:'+this.selected);
-       if(!sessionKey)return;
-       const rows=await this.ws.request('chat.history',{sessionKey,liveId:this.selected,limit:100});
-       if(v===this.version)this.history=rows;
+     if(this.page==='memory'){
+       const preferred=this.selected||localStorage.getItem('9lives:last-live');
+       this.selected=data.lives.find((l:Live)=>l.id===preferred)?.id||data.lives[0]?.id||'';
+       await this.readMemory();
      }
    }catch{if(v===this.version)this.error=tr("Unavailable. Check your connection and private gateway token.");}
    finally{if(v===this.version)this.busy=false;}
@@ -136,10 +223,41 @@ export class Dashboard extends LocalizedElement {
    <button @click=${()=>this.load()} ?disabled=${this.busy}>${this.busy?tr("Loading…"):tr("↻ Refresh")}</button></header>
    ${this.error?html`<p role="alert">${this.error}</p>`:this.page==='monitor'?s?html`<p>${tr("Gateway environment · system counters visible inside the container")}</p><div class="grid">
    ${[['CPU',s.cpu===null?tr("Unavailable"):s.cpu+'%',s.cpu],[tr("Memory used"),gib(s.ram)+' / '+gib(s.total),100*s.ram/s.total],[tr("Thermal zone 0"),s.temp===null?tr("Unavailable"):s.temp+' °C',null],[tr("Workspace free"),gib(s.disk),s.capacity&&s.disk!==null?100*s.disk/s.capacity:null]].map(([name,value,n])=>html`<article><small>${name}</small><b>${value}</b>${typeof n==='number'?html`<meter aria-label=${name} max="100" value=${n}></meter>`:''}</article>`)}</div>`:'':!d?'':this.page==='home'?this.home(d):this.page==='calendar'?this.calendar(d):html`
-   <p>${tr("Current browser session · up to 100 messages · read only")}</p><div class="row panel">
-   <select aria-label="${tr("Choose Live")}" @change=${(e:Event)=>{this.selected=(e.target as HTMLSelectElement).value;this.filter='';void this.load();}}><option value="">${tr("Choose Live")}</option>${d.lives.map(l=>html`<option value=${l.id}>${l.name}</option>`)}</select>
-   <input type="search" placeholder="${tr("Search messages")}" .value=${this.filter} @input=${(e:Event)=>this.filter=(e.target as HTMLInputElement).value}></div>
-   ${this.selected&&!this.busy&&!this.history.length?tr("No messages in this session."):''}
-   ${this.history.filter(m=>m.content.toLowerCase().includes(this.filter.toLowerCase())).map(m=>html`<div class="item"><small>${m.role} · ${new Date(m.createdAt).toLocaleString(locale())}</small><div>${m.content}</div></div>`)}`}`;
+   <div ?inert=${this.deleting}>
+   <div class="row memory-tools">
+     <select aria-label=${tr("Choose Live")} @change=${(e:Event)=>{
+       this.selected=(e.target as HTMLSelectElement).value;
+       this.filter=this.source='';this.summary=[];void this.readMemory();
+     }}>${d.lives.map(l=>html`<option value=${l.id} ?selected=${l.id===this.selected}>${l.name}</option>`)}</select>
+     ${this.restricted?'':html`<input type="search" maxlength="200" aria-label=${tr("Search messages")} placeholder=${tr("Search messages")}
+       .value=${this.filter} @input=${(e:Event)=>this.search((e.target as HTMLInputElement).value)}>`}
+   </div>
+   <div class="sources">
+     <button aria-pressed=${!this.source} @click=${()=>{this.source='';void this.readMemory();}}>${sourceLabel('')}</button>
+     ${this.summary.map(group=>html`<button aria-pressed=${this.source===group.source}
+       @click=${()=>{this.source=group.source;this.filter='';void this.readMemory();}}>
+       ${sourceLabel(group.source)}<small>${group.messages} ${tr('messages')} · ${group.sessions} ${tr('sessions')}</small>
+     </button>`)}
+   </div>
+   <p>${this.restricted?tr('Private channel. Daily totals only (UTC).'):tr('Web chats and manual runs across devices.')}</p>
+   ${this.summary.length?html`<div class="deletion">
+     ${this.checked.size?html`<button class="danger" ?disabled=${this.busy} @click=${()=>this.removeMemory('selected',[...this.checked])}>${tr('Delete selected')} (${this.checked.size})</button>
+     <button @click=${()=>this.checked=new Set()}>${tr('Deselect all')}</button>`:''}
+     <button class="danger" ?disabled=${this.busy} @click=${()=>this.removeMemory('all',[])}>${tr('Clear agent memory')}</button>
+   </div>`:''}
+   ${this.notice?html`<p role="status">${this.notice}</p>`:''}
+   ${!this.error&&!this.busy&&!this.history.length?html`<p role="status">${this.filter.trim()?tr('No matches.'):this.summary.length?tr('Select a channel to see activity.'):tr('No saved activity.')}</p>`:''}
+   ${this.history.map(m=>html`<div class="item">${this.restricted?
+      html`<b>${new Date(m.createdAt).toLocaleDateString(locale(),{timeZone:'UTC'})}</b> · ${m.messages} ${tr('messages')}`:
+      html`<small>${sourceLabel(m.source)} · ${m.title?m.title+' · ':''}${m.role} · ${new Date(m.createdAt).toLocaleString(locale())}
+        ${m.status?' · '+(m.status==='pending'?tr('In progress'):m.status==='timeout'?tr('Timed out'):tr('Interrupted')):''}</small><div>${m.content}</div>
+        ${m.partial?html`<small>${tr('Partial answer')}</small><div>${m.partial}</div>`:''}
+        ${m.status==='pending'?'':html`<div class="deletion">
+          <label><input type="checkbox" .checked=${this.checked.has(m.id)}
+            ?disabled=${!this.checked.has(m.id)&&this.checked.size>=500} @change=${()=>this.toggleMessage(m.id)}>${tr('Select')}</label>
+          <button class="danger" ?disabled=${this.busy} @click=${()=>this.removeMemory('selected',[m.id])}>${tr('Delete message')}</button>
+          ${m.paired?html`<button ?disabled=${this.busy} @click=${()=>this.removeMemory('pair',[m.id])}>${tr('Delete question and answer')}</button>`:''}
+        </div>`}`}</div>`)}
+   ${this.next?html`<button ?disabled=${this.busy} @click=${()=>this.readMemory(true)}>${tr('Load more')}</button>`:''}</div>`}`;
  }
 }
